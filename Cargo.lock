@@ -156,7 +156,7 @@ dependencies = [
 
 [[package]]
 name = "df-elysium-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "df-hyperliquid-core",
  "serde",
@@ -167,9 +167,9 @@ dependencies = [
 
 [[package]]
 name = "df-hyperliquid-core"
-version = "0.2.1"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4cb2b161336e55f41cc28091dea5b50861b8d7461495953ba9c80a294157d1b2"
+checksum = "2feb34a398c0c411aa23414dc5c4c96b9bda3029fb60f8d55bfe8e8061a473cc"
 dependencies = [
  "futures-util",
  "getrandom 0.2.17",
@@ -181,10 +181,12 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+ "webpki-roots 1.0.11",
  "zeroize",
 ]
 
