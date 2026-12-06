@@ -4,7 +4,7 @@ description = "The reference app for df-elysium-core: every part of the SDK in o
 version = "0.0.1"
 edition = "2024"
 rust-version = "1.94"
-license = "BUSL-1.1"
+license = "MIT OR Apache-2.0"
 authors = ["Dennis Furrer"]
 publish = false
 

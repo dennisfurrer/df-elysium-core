@@ -2,6 +2,11 @@
 
 All notable changes to df-elysium-core.
 
+## 1.0.0
+
+- First stable release. The API is the same as 0.0.3-beta.
+- License changed from BUSL-1.1 to MIT OR Apache-2.0.
+
 ## 0.0.3-beta
 
 - Depends on df-hyperliquid-core 0.2.1. Its answers and decoded reads, such as `Log`, are `#[non_exhaustive]` from 0.2.0; nothing in this crate's API changed.

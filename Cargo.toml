@@ -5,10 +5,10 @@ members = ["packages/core"]
 exclude = ["packages/core/examples/reference-app"]
 
 [workspace.package]
-version = "0.0.3-beta"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.94"
-license = "BUSL-1.1"
+license = "MIT OR Apache-2.0"
 authors = ["Dennis Furrer"]
 homepage = "https://dfurrer.com"
 readme = "README.md"
