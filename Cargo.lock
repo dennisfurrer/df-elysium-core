@@ -156,7 +156,7 @@ dependencies = [
 
 [[package]]
 name = "df-elysium-core"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "df-hyperliquid-core",
  "serde",

@@ -2,6 +2,25 @@
 
 All notable changes to df-elysium-core.
 
+## 1.1.0
+
+Mainnet, token bridging and HyperCore deposit wallets. Every 1.0 function and type keeps its signature. A `match` on `Network` that names every variant needs a `Network::Mainnet` arm, and `Network::ALL` has two entries.
+
+- `Network::Mainnet`: chain 99901, settling to HyperEVM (999). Public RPC `https://rpc.elysium.kinetiq.xyz`, Conduit's `https://rpc-elysium-mainnet.t.conduit.xyz`, explorer `https://elysium.kinetiq.xyz`, Conduit's Sourcify. `"mainnet"` and `"main"` parse to it. Testnet stays the default.
+- `MAINNET_CHAIN_ID` and `bridge::contracts::MAINNET`, the rollup's contracts on HyperEVM.
+- `Network::bridge_url`: `https://elysium.kinetiq.xyz/bridge` on mainnet, and `https://testnet.elysium.kinetiq.xyz/bridge` on testnet, where Kinetiq moved it.
+- `Network::faucet`: the faucet page, `None` on mainnet. `Network::faucet_url` on mainnet, which has no faucet, is the bridge page.
+- `Network::alchemy_rpc_url` and `Network::alchemy_ws_url`, the endpoints Kinetiq's docs recommend for production.
+- `Network::min_base_fee`: 0.5 gwei on mainnet, 0.1 gwei on testnet.
+- `Network::token_bridge` and `TokenBridge`: the gateway routers, ERC-20 gateways, `ElysiumBridgeFactory`, `ElysiumMirrorFactory` and `HyperCoreDepositFactory` on both networks; on mainnet also the WHYPE gateways, the mirror gateway and the bridge wallet gateway.
+- `Network::tokens` and `Tokens`: the canonical WHYPE and USDC on mainnet.
+- `bridge::token`: ERC-20 transfers through the gateway routers. `to_elysium` (from HyperEVM, carrying `TokenFees`) and `to_hyperevm` (from Elysium, no value, no data), the token always named by its HyperEVM address; `gateway`, `elysium_gateway`, `elysium_token`, `hyperevm_token`, `outbound_calldata` and `transfer_id`. `TokenFees::quote` prices the retryable from the gateway's calldata length, HyperEVM's base fee and Elysium's gas price.
+- `bridge::mirror`: an Elysium token's wallet and mirror. `create_wallet`, `create_and_register_mirror`, `register_mirror` and `Registration`, and the factories' views.
+- `bridge::hypercore`: HyperCore deposit wallets. `create_wallet`, `deposit`, `deposit_for`, `wallet_for`, `predict_wallet`, `wallet_by_salt`, `salt`, `system_address`, `core_wei` and `evm_amount`.
+- `client::rpc::nitro::call_with_overrides`, `StateOverride` and `mapping_slot`: `eth_call` with a state override.
+- The `chain`, `fees`, `multicall`, `follow` and `stylus` examples take `--network mainnet`, and a new `tokens` example shows a token's gateways, its address on the other chain and the fee to send it.
+- The live suite checks every mainnet address and figure against Elysium mainnet and HyperEVM, and simulates each token transfer, a mirror registration and a HyperCore deposit there.
+
 ## 1.0.1
 
 - Accepts df-hyperliquid-core 1.x as well as 0.2 (`>=0.2.1, <2`), so a program that depends on df-hyperliquid-core 1.0 and on this crate builds one copy of it. Nothing in this crate's API changed.
