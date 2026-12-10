@@ -9,7 +9,26 @@
 
 # df-elysium-core
 
-Rust SDK for [Elysium](https://elysium.kinetiq.xyz), Kinetiq's Arbitrum Orbit chain on HyperEVM: Nitro's JSON-RPC, ArbOS precompiles, gas, HyperEVM bridging, deploys and polling, with exact amounts, signing and native or wasm transports, on df-hyperliquid-core. Mainnet and testnet.
+Rust SDK for [Elysium](https://elysium.kinetiq.xyz), Kinetiq's Arbitrum Orbit chain on HyperEVM: Nitro's JSON-RPC, ArbOS precompiles, gas, HYPE and ERC-20 bridging with HyperEVM, HyperCore deposit wallets, deploys and polling, with exact amounts, signing and native or wasm transports, on df-hyperliquid-core. Mainnet and testnet.
+
+## Install
+
+```toml
+[dependencies]
+df-elysium-core = "1.1"
+```
+
+The default features are `sign` (keys and signatures) and `native` (reqwest). In the browser, use `default-features = false, features = ["sign", "web"]` (fetch). `offline` builds with neither transport.
+
+```rust
+use df_elysium_core::client::native::Native;
+use df_elysium_core::{Client, Network};
+
+let client = Client::reader(Native::new(), Network::Mainnet);
+let chain = client.chain_id().await?; // 99901
+// HYPE held by WHYPE's contract on Elysium, as an exact decimal.
+let held = client.hype("0xbA876237B0F021A6c6D852d6c26E107997cC5E81".parse()?).await?;
+```
 
 ## Networks
 
@@ -47,6 +66,8 @@ let client = Client::at(Native::new(), url, Network::Mainnet, signer);
 An Elysium token is paired once, by anyone: `mirror::create_wallet` on Elysium and `mirror::create_and_register_mirror` on HyperEVM. Leaving HyperCore is a `sendAsset` to the token's `hypercore::system_address`, signed on HyperCore with df-hyperliquid-core. Linking a new HyperCore spot token (ticker, genesis, `requestEvmContract`, `finalizeEvmContract`) is a series of HyperCore actions; only `hypercore::create_wallet` is on HyperEVM.
 
 `client::rpc::nitro::call_with_overrides` simulates any of these with `eth_call` and a state override, so a transfer can be checked before its approval is sent.
+
+## Not covered yet
 
 The HyperCore market-data precompile and the `ElysiumCoreWriter` predeploy arrive in an ArbOS upgrade about four weeks after mainnet; Kinetiq has not published their addresses or interfaces, so this crate does not cover them yet. Blob transactions are not supported on Elysium.
 
@@ -103,7 +124,7 @@ graph TB
 
     subgraph chains ["Elysium and HyperEVM"]
         elysium["<b>Elysium</b><br/>99901, testnet 99801"]
-        hyperevm["<b>HyperEVM</b><br/>999, testnet 998: rollup, inbox, outbox"]
+        hyperevm["<b>HyperEVM</b><br/>999, testnet 998: rollup, inbox, outbox, token gateways"]
     end
 
     app --> domains
@@ -118,7 +139,7 @@ graph TB
 
 ## Examples
 
-Each runs against Elysium testnet. `chain`, `fees`, `tokens`, `multicall`, `follow` and `stylus` only read, and take `--network mainnet`. The ones that move funds sign with `ELYSIUM_TEST_KEY` (from the environment or the workspace's `.env`) and only send with `--send`; without it they prepare, simulate and print.
+Each runs against Elysium testnet unless it takes `--network mainnet`. `chain`, `fees`, `tokens`, `multicall`, `follow` and `stylus` only read, and take `--network mainnet`. The ones that move funds sign with `ELYSIUM_TEST_KEY` (from the environment or the workspace's `.env`) and only send with `--send`; without it they prepare, simulate and print.
 
 | Example | What it does |
 |---|---|
@@ -139,7 +160,7 @@ Each runs against Elysium testnet. `chain`, `fees`, `tokens`, `multicall`, `foll
 
 ## Reference app
 
-`packages/core/examples/reference-app` is all of the above in one page in the browser: Leptos client side, the SDK over `fetch`, a burner key or the browser's wallet. Live at **https://elysium-sdk-app.builder.markets**. To run it locally:
+`packages/core/examples/reference-app` is the HYPE side of the SDK in one page in the browser, on testnet: Leptos client side, the SDK over `fetch`, a burner key or the browser's wallet. Live at **https://elysium-sdk-app.builder.markets**. To run it locally:
 
 ```sh
 rustup target add wasm32-unknown-unknown

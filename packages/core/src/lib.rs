@@ -6,7 +6,8 @@
 //! - [`gas`]: what a transaction costs, Elysium's gas and HyperEVM's data split.
 //! - [`account`]: signers, balances and nonces.
 //! - [`transfer`]: HYPE, ERC-20s and Multicall3.
-//! - [`bridge`]: HYPE and messages between HyperEVM and Elysium, both ways.
+//! - [`bridge`]: HYPE, ERC-20s and messages between HyperEVM and Elysium, both ways, and HyperCore
+//!   deposit wallets.
 //! - [`deploy`]: contracts, CREATE2, Stylus and source verification.
 //! - [`live`]: new blocks and logs, polled.
 //! - [`utils`]: addresses, exact decimals, hex and HYPE's units.

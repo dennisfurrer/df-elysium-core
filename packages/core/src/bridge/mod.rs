@@ -1,5 +1,7 @@
-//! HYPE and messages between HyperEVM and Elysium, both ways, through the rollup's own contracts on
-//! the parent chain ([`Contracts`]).
+//! HYPE, ERC-20s and messages between HyperEVM and Elysium, both ways: HYPE and messages through
+//! the rollup's own contracts on the parent chain ([`Contracts`]), ERC-20s through the token
+//! bridge's routers ([`TokenBridge`]), and HyperEVM tokens on to HyperCore through deposit
+//! wallets.
 //!
 //! - [`mod@deposit`]: HYPE in, through the inbox, and the deposit's hash on Elysium before it lands.
 //! - [`retryable`]: a call on Elysium paid for on HyperEVM, and its ticket id.
