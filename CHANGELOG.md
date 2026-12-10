@@ -2,6 +2,10 @@
 
 All notable changes to df-elysium-core.
 
+## 1.1.1
+
+- Docs only; the API is the same as 1.1.0. The README has an install section and a first example, a section on what is not covered yet, and the crate's description names mainnet, ERC-20 bridging and HyperCore deposit wallets. The crate docs and the reference app's README say what each covers.
+
 ## 1.1.0
 
 Mainnet, token bridging and HyperCore deposit wallets. Every 1.0 function and type keeps its signature. A `match` on `Network` that names every variant needs a `Network::Mainnet` arm, and `Network::ALL` has two entries.
