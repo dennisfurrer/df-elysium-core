@@ -16,8 +16,8 @@ test:
     cargo test --workspace
     cargo test -p df-elysium-core --features offline --lib
 
-# Against Elysium testnet and HyperEVM testnet, read only: every read, precompile and bridge read, each
-# held against its recording. Run by hand.
+# Against Elysium and HyperEVM, testnet and mainnet, read only: every read, precompile and bridge
+# read, each held against its recording, and every mainnet address. Run by hand.
 live:
     cargo test -p df-elysium-core --test live -- --ignored --test-threads 1
 

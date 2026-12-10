@@ -57,6 +57,11 @@ pub fn key() -> Result<LocalKey> {
     Ok(LocalKey::from_hex(&secret)?)
 }
 
+/// The network from `--network mainnet` or `--network testnet`; testnet when not given.
+pub fn network(args: &Args) -> Result<Network> {
+    args.parsed("network", Network::Testnet)
+}
+
 /// A client that signs with [`key`], on Elysium testnet.
 pub fn signer() -> Result<Client<Native, LocalKey>> {
     Ok(Client::new(Native::new(), Network::Testnet, key()?))

@@ -100,3 +100,34 @@ fn a_lagging_backend_is_told_apart_from_a_refusal() {
     let refused = nitro::client_version().answer(&answer("eth_sendRawTransaction", 0)).unwrap_err();
     assert!(!super::super::lagging(&refused));
 }
+
+/// Slots against Foundry's `cast index` (1.5): USDC's balance of an account on HyperEVM (slot 9)
+/// and its allowance to the ERC-20 gateway (slot 10).
+#[test]
+fn an_override_writes_geth_s_third_parameter_and_slots_hash_as_solidity_lays_them_out() {
+    let owner: crate::utils::Address = "0x00000000000000000000000000000000000c0ffe".parse().unwrap();
+    let gateway: crate::utils::Address = "0xd97B30dE0bA0C2eAeE942afce77530e06c5F122c".parse().unwrap();
+    let slot = |n: u64| B256(crate::U256::from_u64(n).to_be_bytes());
+    let balance = nitro::mapping_slot(owner, slot(9));
+    assert_eq!(balance.to_hex(), "0x5884930f08a212b8d8f05b7c5305b6a4cb0a6a4f3262c3a3d6d3f2735876315b");
+    let allowance = nitro::mapping_slot(gateway, nitro::mapping_slot(owner, slot(10)));
+    assert_eq!(allowance.to_hex(), "0x3f707bcb91b8260fc58a23e400a9ba672201ffa3ebc8cd61ad9f1bdd8dce1c0a");
+
+    let token: crate::utils::Address = "0xb88339CB7199b77E23DB6E890353E22632Ba630f".parse().unwrap();
+    let call = crate::client::Call { to: Some(token), value: crate::U256::from_u64(256), data: vec![0xab] };
+    let overrides = [
+        nitro::StateOverride { address: owner, balance: Some(crate::U256::ZERO), state_diff: Vec::new() },
+        nitro::StateOverride { address: token, balance: None, state_diff: vec![(balance, slot(1))] },
+    ];
+    let query = nitro::call_with_overrides(Some(owner), &call, BlockTag::Latest, &overrides);
+    let params = &serde_json::from_str::<Value>(&query.body()).unwrap()["params"];
+    assert_eq!(params[0], json!({"from": owner.to_hex(), "to": token.to_hex(), "value": "0x100", "data": "0xab"}));
+    assert_eq!(params[1], json!("latest"));
+    assert_eq!(
+        params[2],
+        json!({
+            owner.to_hex(): {"balance": "0x0"},
+            token.to_hex(): {"stateDiff": {balance.to_hex(): slot(1).to_hex()}},
+        })
+    );
+}

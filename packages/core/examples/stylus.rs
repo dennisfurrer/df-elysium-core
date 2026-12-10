@@ -1,20 +1,20 @@
-//! Reads Stylus's parameters on Elysium testnet and, given a program, its version, time left and
+//! Reads Stylus's parameters on an Elysium network and, given a program, its version, time left and
 //! what activating it would charge: `cargo run -p df-elysium-core --example stylus
-//! [-- --program 0x.. --funds 0.01]`.
+//! [-- --program 0x.. --funds 0.01 --network mainnet]`.
 
 #[path = "support/mod.rs"]
 mod support;
 
+use df_elysium_core::Address;
 use df_elysium_core::client::native::Native;
 use df_elysium_core::client::{Client, ReadError};
 use df_elysium_core::nitro::wasm;
 use df_elysium_core::utils::{Dec, hype, wei};
-use df_elysium_core::{Address, Network};
 
 #[tokio::main]
 async fn main() -> support::Result<()> {
     let args = support::Args::read();
-    let client = Client::reader(Native::new(), Network::Testnet);
+    let client = Client::reader(Native::new(), support::network(&args)?);
 
     println!("Stylus {}", client.read(&wasm::stylus_version()).await?);
     println!("  ink price   {}", client.read(&wasm::ink_price()).await?);

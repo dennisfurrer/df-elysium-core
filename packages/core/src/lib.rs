@@ -11,8 +11,8 @@
 //! - [`live`]: new blocks and logs, polled.
 //! - [`utils`]: addresses, exact decimals, hex and HYPE's units.
 //!
-//! Testnet only until Kinetiq publishes mainnet. Money is exact integers and decimals, never
-//! floats. Features: `sign` and `native` (default), `web`, `offline`.
+//! Mainnet and testnet ([`Network`]); testnet is the default. Money is exact integers and
+//! decimals, never floats. Features: `sign` and `native` (default), `web`, `offline`.
 
 pub mod account;
 pub mod bridge;

@@ -91,7 +91,9 @@ pub fn AccountCard(ctx: Ctx) -> impl IntoView {
                         <Row label="next nonce">{text(held, |held: &Holdings| held.nonce.to_string())}</Row>
                         {problem(held)}
                         <Actions>
-                            <a class="button" href=NETWORK.faucet_url() target="_blank" rel="noopener">"Faucet"</a>
+                            {NETWORK.faucet().map(|url| view! {
+                                <a class="button" href=url target="_blank" rel="noopener">"Faucet"</a>
+                            })}
                             <a class="button" href=Route::Activity.href()>{move || format!("Activity ({})", sent())}</a>
                             {burner.then(|| view! { <button class="button" on:click=copy>"Copy key"</button> })}
                             <button class="button" on:click=forget>{if burner { "Forget key" } else { "Disconnect" }}</button>

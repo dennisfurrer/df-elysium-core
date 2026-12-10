@@ -9,15 +9,54 @@
 
 # df-elysium-core
 
-Rust SDK for [Elysium](https://elysium.kinetiq.xyz), Kinetiq's Arbitrum Orbit chain on HyperEVM: Nitro's JSON-RPC, ArbOS precompiles, gas, HyperEVM bridging, deploys and polling, with exact amounts, signing and native or wasm transports, on df-hyperliquid-core. Testnet only until Kinetiq publishes mainnet.
+Rust SDK for [Elysium](https://elysium.kinetiq.xyz), Kinetiq's Arbitrum Orbit chain on HyperEVM: Nitro's JSON-RPC, ArbOS precompiles, gas, HyperEVM bridging, deploys and polling, with exact amounts, signing and native or wasm transports, on df-hyperliquid-core. Mainnet and testnet.
+
+## Networks
+
+| | Mainnet | Testnet |
+|---|---|---|
+| `Network` | `Network::Mainnet` | `Network::Testnet` (the default) |
+| Chain id | 99901 | 99801 |
+| Settles to | HyperEVM, 999 | HyperEVM testnet, 998 |
+| Public RPC | `https://rpc.elysium.kinetiq.xyz` | `https://testnet-rpc.elysium.kinetiq.xyz` |
+| Explorer | `https://elysium.kinetiq.xyz` | `https://test-explorer.elysium.kinetiq.xyz` |
+| Minimum base fee | 0.5 gwei | 0.1 gwei |
+| Withdrawal wait | about 24 hours (86,400 HyperEVM blocks) | 10 HyperEVM blocks |
+| Bridge page | `https://elysium.kinetiq.xyz/bridge` | `https://testnet.elysium.kinetiq.xyz/bridge` |
+| Faucet | none (`faucet()` is `None`) | `https://elysium.kinetiq.xyz/testnet-faucet` |
+
+Kinetiq's docs say the public RPCs are shared and not for production, and recommend Alchemy:
+
+```rust
+let url = Network::Mainnet.alchemy_rpc_url(&api_key);
+let client = Client::at(Native::new(), url, Network::Mainnet, signer);
+```
+
+`Network::contracts()` gives the rollup's contracts on HyperEVM, `Network::token_bridge()` the token bridge's routers, gateways and factories on both chains, and `Network::tokens()` the canonical WHYPE and USDC on mainnet. Look-alike tokens exist: use these addresses.
+
+## Token bridging
+
+| From | To | Call | Approve first | Then |
+|---|---|---|---|---|
+| HyperEVM token | Elysium | `token::to_elysium` on HyperEVM, with `TokenFees` as value | the token to `token::gateway` | arrives in about a minute |
+| Its representation | HyperEVM | `token::to_hyperevm` on Elysium | nothing | claim after the challenge period (`bridge::claim`) |
+| Elysium token | HyperEVM (mirror) | `token::to_hyperevm` on Elysium, naming the mirror | the token to `mirror::wallet_for` | claim after the challenge period |
+| Mirror | Elysium | `token::to_elysium` on HyperEVM, naming the mirror | nothing | arrives in about a minute |
+| HyperEVM token | HyperCore spot | `hypercore::deposit` or `deposit_for` on HyperEVM | the token to its deposit wallet | credited in the next HyperCore block |
+
+An Elysium token is paired once, by anyone: `mirror::create_wallet` on Elysium and `mirror::create_and_register_mirror` on HyperEVM. Leaving HyperCore is a `sendAsset` to the token's `hypercore::system_address`, signed on HyperCore with df-hyperliquid-core. Linking a new HyperCore spot token (ticker, genesis, `requestEvmContract`, `finalizeEvmContract`) is a series of HyperCore actions; only `hypercore::create_wallet` is on HyperEVM.
+
+`client::rpc::nitro::call_with_overrides` simulates any of these with `eth_call` and a state override, so a transfer can be checked before its approval is sent.
+
+The HyperCore market-data precompile and the `ElysiumCoreWriter` predeploy arrive in an ArbOS upgrade about four weeks after mainnet; Kinetiq has not published their addresses or interfaces, so this crate does not cover them yet. Blob transactions are not supported on Elysium.
 
 ## SDK
 
 ```text
 df-elysium-core
 ├── client          the Client, the network, sends with a kept nonce
-│   ├── network     testnet: chain, nodes, explorer, faucet, HyperEVM and the rollup's contracts
-│   ├── rpc         receipts with L1 gas, blocks with send roots, sync sends, log windows
+│   ├── network     mainnet and testnet: chain, nodes, explorer, faucet, HyperEVM, contracts
+│   ├── rpc         receipts with L1 gas, blocks with send roots, sync sends, log windows, state overrides
 │   ├── records     Nitro's receipts, blocks and transaction types
 │   ├── method      typed calls, events and reads
 │   ├── native      reqwest, from df-hyperliquid-core (feature native)
@@ -37,7 +76,11 @@ df-elysium-core
 │   ├── retryable   calls paid on HyperEVM, ticket ids, submission fees
 │   ├── withdraw    HYPE and calls out through ArbSys
 │   ├── claim       BoLD assertions, outbox proofs, execution
-│   └── message     what the parent chain logged, aliasing
+│   ├── message     what the parent chain logged, aliasing
+│   ├── token       ERC-20s both ways through the gateway routers, retryable fees
+│   ├── mirror      an Elysium token's wallet and HyperEVM mirror, and setting the pair up
+│   ├── hypercore   HyperCore deposit wallets: deposits, system addresses, decimal scaling
+│   └── contracts   the rollup, the token bridge, WHYPE and USDC
 ├── deploy          creations, CREATE2, Stylus, Sourcify verification
 ├── live            new heads and followed logs, polled
 └── utils           addresses, decimals, hex, HYPE's units
@@ -59,8 +102,8 @@ graph TB
     end
 
     subgraph chains ["Elysium and HyperEVM"]
-        elysium["<b>Elysium</b><br/>99801"]
-        hyperevm["<b>HyperEVM</b><br/>998: rollup, inbox, outbox"]
+        elysium["<b>Elysium</b><br/>99901, testnet 99801"]
+        hyperevm["<b>HyperEVM</b><br/>999, testnet 998: rollup, inbox, outbox"]
     end
 
     app --> domains
@@ -75,7 +118,7 @@ graph TB
 
 ## Examples
 
-Each runs against Elysium testnet. The ones that move funds sign with `ELYSIUM_TEST_KEY` (from the environment or the workspace's `.env`) and only send with `--send`; without it they prepare, simulate and print.
+Each runs against Elysium testnet. `chain`, `fees`, `tokens`, `multicall`, `follow` and `stylus` only read, and take `--network mainnet`. The ones that move funds sign with `ELYSIUM_TEST_KEY` (from the environment or the workspace's `.env`) and only send with `--send`; without it they prepare, simulate and print.
 
 | Example | What it does |
 |---|---|
@@ -88,6 +131,7 @@ Each runs against Elysium testnet. The ones that move funds sign with `ELYSIUM_T
 | `cargo run -p df-elysium-core --example bridge_in -- --amount 0.001` | HYPE in from HyperEVM: the deposit simulated with its message number and its hash on Elysium ahead; `--track 0x..` follows a deposit to Elysium; `--send` deposits |
 | `cargo run -p df-elysium-core --example bridge_out -- --amount 0.0001 --send` | HYPE out to HyperEVM: the withdrawal sent and its leaf in the outbox; `--claim 0x..` says where a withdrawal stands and simulates its claim on HyperEVM, `--send` claims it |
 | `cargo run -p df-elysium-core --example retryable` | A call on Elysium paid for from HyperEVM: built, priced and simulated; `--track 0x..` follows a ticket to its redeem; `--send` submits |
+| `cargo run -p df-elysium-core --example tokens -- --network mainnet` | A HyperEVM token's representation, gateway and transfer fee; an Elysium token's wallet and mirror |
 | `cargo run -p df-elysium-core --example multicall` | Balances, `block.number` and a token's metadata in one call through Multicall3, one allowed to fail |
 | `cargo run -p df-elysium-core --example follow -- --seconds 20` | New blocks and every withdrawal as they land, polled with `Heads` and a `LogCursor` |
 | `cargo run -p df-elysium-core --example stylus -- --program 0x..` | Stylus's parameters, and a program's version, time left and activation quote |
@@ -113,7 +157,7 @@ packages/core
 ├── tests
 │   ├── conformance    transactions, CREATE2, calldata and events match viem and @arbitrum/sdk
 │   ├── mocked         whole journeys through Client against a fake Elysium and HyperEVM
-│   ├── live           testnet, read only: every read, every precompile, a real claim simulated
+│   ├── live           read only: every read, every precompile, a real claim simulated; mainnet's addresses and token transfers simulated
 │   └── send           testnet, real transactions from the key in .env
 ├── fixtures           recorded Sourcify answers
 └── vectors            recorded chain answers, and what other implementations produce
@@ -122,7 +166,7 @@ packages/core
 | Command | What it runs |
 |---|---|
 | `just check` | format, lint, wasm, unit, conformance, mocked, the offline build, docs |
-| `just live` | the live suite against Elysium and HyperEVM testnet, each answer held against its recording |
+| `just live` | the live suite against Elysium and HyperEVM, testnet and mainnet, read only |
 | `just send` | real transactions on Elysium testnet from `ELYSIUM_TEST_KEY` |
 | `just cover` | line coverage of everything but the live and send suites |
 

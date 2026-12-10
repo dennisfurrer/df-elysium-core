@@ -1,27 +1,32 @@
 //! Reads several HYPE balances, `block.number` and an ERC-20's metadata in one `eth_call` through
 //! Multicall3, one call allowed to fail: `cargo run -p df-elysium-core --example multicall
-//! [-- --token 0x..]`.
+//! [-- --token 0x.. --network mainnet]`. The token is USDC unless `--token` names another.
 
 #[path = "support/mod.rs"]
 mod support;
 
+use df_elysium_core::Address;
 use df_elysium_core::client::Client;
 use df_elysium_core::client::native::Native;
 use df_elysium_core::nitro::ARB_SYS;
 use df_elysium_core::transfer::erc20;
 use df_elysium_core::transfer::multicall::{Call3, aggregate3, block_number, eth_balance};
 use df_elysium_core::utils::hype;
-use df_elysium_core::{Address, Network};
 
 /// USDC on Elysium testnet: 6 decimals, minted by no faucet.
-const USDC: &str = "0x7D29d8047B905000459c0E80c34a26CeedcB47b2";
+const TESTNET_USDC: &str = "0x7D29d8047B905000459c0E80c34a26CeedcB47b2";
 
 #[tokio::main]
 async fn main() -> support::Result<()> {
     let args = support::Args::read();
-    let token = support::address(&args, "token", USDC.parse()?)?;
-    let client = Client::reader(Native::new(), Network::Testnet);
-    let contracts = Network::Testnet.contracts();
+    let network = support::network(&args)?;
+    let usdc = match network.tokens() {
+        Some(tokens) => tokens.usdc,
+        None => TESTNET_USDC.parse()?,
+    };
+    let token = support::address(&args, "token", usdc)?;
+    let client = Client::reader(Native::new(), network);
+    let contracts = network.contracts();
 
     let holders: [(&str, Address); 3] = [
         ("operator", "0xA16A365aE8f34EDaDB8157849d4ACe274bBa9164".parse()?),

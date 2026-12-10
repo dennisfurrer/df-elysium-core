@@ -1,4 +1,4 @@
-//! Against Elysium testnet and HyperEVM testnet, read only, run by hand with `just live`: every
+//! Against Elysium and HyperEVM, testnet and mainnet, read only, run by hand with `just live`: every
 //! [`Client`](df_elysium_core::Client) read, a sweep of the precompiles, a real withdrawal's claim
 //! simulated on HyperEVM, a deposit simulated there, and Sourcify. Nothing is ever sent.
 //!
@@ -17,5 +17,7 @@ mod tap;
 
 mod bridge;
 mod client;
+mod mainnet;
 mod nitro;
+mod tokens;
 mod verify;

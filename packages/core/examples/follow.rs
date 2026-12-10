@@ -1,13 +1,12 @@
-//! Follows Elysium testnet for a while by polling: each new block with its transactions, and each
+//! Follows an Elysium network for a while by polling: each new block with its transactions, and each
 //! withdrawal to HyperEVM as ArbSys logs it: `cargo run -p df-elysium-core --example follow
-//! [-- --seconds 20]`.
+//! [-- --seconds 20 --network mainnet]`.
 
 #[path = "support/mod.rs"]
 mod support;
 
 use std::time::{Duration, Instant};
 
-use df_elysium_core::Network;
 use df_elysium_core::bridge::Withdrawal;
 use df_elysium_core::client::native::Native;
 use df_elysium_core::client::{BlockTag, BlockTransactions, Client, LogFilter};
@@ -22,7 +21,8 @@ const CONFIRMATIONS: u64 = 2;
 async fn main() -> support::Result<()> {
     let args = support::Args::read();
     let seconds: u64 = args.parsed("seconds", 20)?;
-    let client = Client::reader(Native::new(), Network::Testnet);
+    let network = support::network(&args)?;
+    let client = Client::reader(Native::new(), network);
 
     let start = client.block_number().await?;
     let mut heads = Heads::after(start);
@@ -31,7 +31,7 @@ async fn main() -> support::Result<()> {
         topics: vec![Some(vec![sys::L2_TO_L1_TX.topic()])],
         ..LogFilter::default()
     };
-    let mut cursor = LogCursor::new(withdrawals, start + 1, Network::Testnet.log_span(), CONFIRMATIONS);
+    let mut cursor = LogCursor::new(withdrawals, start + 1, network.log_span(), CONFIRMATIONS);
     println!("following from block {start} for {seconds} s\n");
 
     let (until, mut blocks, mut seen) = (Instant::now() + Duration::from_secs(seconds), 0, 0);

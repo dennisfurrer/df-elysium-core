@@ -1,19 +1,19 @@
-//! Reads everything Elysium testnet says of itself: its head and ArbOS, who runs it, who posts its
+//! Reads everything an Elysium network says of itself: its head and ArbOS, who runs it, who posts its
 //! batches, its gas limits and prices, and how far the outbox is confirmed on HyperEVM:
-//! `cargo run -p df-elysium-core --example chain`.
+//! `cargo run -p df-elysium-core --example chain [-- --network mainnet]`.
 
 #[path = "support/mod.rs"]
 mod support;
 
+use df_elysium_core::Address;
 use df_elysium_core::bridge::claim;
 use df_elysium_core::client::native::Native;
 use df_elysium_core::client::{BlockTag, Client};
 use df_elysium_core::nitro::{aggregator, gas_info, owner, retryable, sys};
-use df_elysium_core::{Address, Network};
 
 #[tokio::main]
 async fn main() -> support::Result<()> {
-    let network = Network::Testnet;
+    let network = support::network(&support::Args::read())?;
     let client = Client::reader(Native::new(), network);
     let parent = Client::parent(Native::new(), network, ());
 

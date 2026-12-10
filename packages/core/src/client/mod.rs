@@ -19,7 +19,7 @@ pub use df_hyperliquid_core::client::evm::tx::{Call, Eip1559, Fees, create_addre
 pub use df_hyperliquid_core::client::{Http, Method as HttpMethod, OFFLINE, Request, Response, TransportError};
 pub use event::{BadLog, Event};
 pub use method::{Arg, Method};
-pub use network::{Network, TESTNET_CHAIN_ID, UnknownNetwork};
+pub use network::{MAINNET_CHAIN_ID, Network, TESTNET_CHAIN_ID, UnknownNetwork};
 pub use read::{Read, ReadError};
 pub use records::{Block, BlockTransactions, FeeHistory, Log, Receipt, Transaction, TxKind};
 pub use rpc::{BlockTag, CallRequest, LogFilter, Query, Rpc, RpcError};

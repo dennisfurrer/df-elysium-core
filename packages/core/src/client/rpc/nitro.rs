@@ -3,11 +3,12 @@
 //! transactions of Nitro's types, a block's receipts at once, and a send that answers with its
 //! receipt. Every other method is df-hyperliquid-core's [`eth`](crate::client::rpc::eth).
 
-use crate::B256;
+use crate::client::Call;
 use crate::client::records::{Block, Receipt, Transaction};
-use crate::client::rpc::query::{json, tag, word};
+use crate::client::rpc::query::{data, json, tag, word};
 use crate::client::rpc::{BlockTag, Query};
-use crate::utils::{Json, hex};
+use crate::utils::{Address, Json, hex, keccak256};
+use crate::{B256, U256};
 
 /// `eth_getTransactionReceipt`: `None` until it is in a block.
 #[must_use]
@@ -63,4 +64,72 @@ pub fn client_version() -> Query<String> {
 #[must_use]
 pub fn net_version() -> Query<String> {
     Query::new("net_version", Vec::new(), json)
+}
+
+/// One account's state changed for one `eth_call` only: its HYPE, and storage slots set while
+/// the rest stay as they are (`stateDiff`). To simulate a token transfer before its approval is
+/// sent, set the allowance's slot ([`mapping_slot`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct StateOverride {
+    pub address: Address,
+    /// Its balance, in wei; `None` leaves it.
+    pub balance: Option<U256>,
+    /// `(slot, value)` pairs.
+    pub state_diff: Vec<(B256, B256)>,
+}
+
+/// The storage slot of `key` in a Solidity mapping at `slot`: `keccak256(key . slot)`, the key
+/// padded to a word. A nested mapping's slot is the outer key's slot used as `slot` for the inner
+/// key: `allowance[owner][spender]` is `mapping_slot(spender, mapping_slot(owner, slot))`.
+#[must_use]
+pub fn mapping_slot(key: Address, slot: B256) -> B256 {
+    let mut both = [0u8; 64];
+    both[..32].copy_from_slice(&B256::from_address(key).0);
+    both[32..].copy_from_slice(&slot.0);
+    B256(keccak256(&both))
+}
+
+/// `eth_call` of `call` from `from` with `overrides` applied for this call only (geth's third
+/// parameter, which Nitro and HyperEVM's nodes take): what the call answers, or its revert.
+#[must_use]
+pub fn call_with_overrides(
+    from: Option<Address>,
+    call: &Call,
+    block: BlockTag,
+    overrides: &[StateOverride],
+) -> Query<Vec<u8>> {
+    let mut fields = Vec::new();
+    if let Some(from) = from {
+        fields.push(("from".to_owned(), Json::String(from.to_hex())));
+    }
+    if let Some(to) = call.to {
+        fields.push(("to".to_owned(), Json::String(to.to_hex())));
+    }
+    if !call.value.is_zero() {
+        fields.push(("value".to_owned(), quantity(call.value)));
+    }
+    fields.push(("data".to_owned(), Json::String(hex::encode_prefixed(&call.data))));
+    let accounts = overrides
+        .iter()
+        .map(|account| {
+            let mut state = Vec::new();
+            if let Some(balance) = account.balance {
+                state.push(("balance".to_owned(), quantity(balance)));
+            }
+            if !account.state_diff.is_empty() {
+                let slots =
+                    account.state_diff.iter().map(|(slot, value)| (slot.to_hex(), Json::String(value.to_hex())));
+                state.push(("stateDiff".to_owned(), Json::Object(slots.collect())));
+            }
+            (account.address.to_hex(), Json::Object(state))
+        })
+        .collect();
+    Query::new("eth_call", vec![Json::Object(fields), tag(block), Json::Object(accounts)], data)
+}
+
+/// A JSON-RPC quantity: `0x` and the hex digits without leading zeros, `0x0` for zero.
+fn quantity(value: U256) -> Json {
+    let digits = hex::encode(&value.to_be_trimmed());
+    let digits = digits.trim_start_matches('0');
+    Json::String(format!("0x{}", if digits.is_empty() { "0" } else { digits }))
 }
