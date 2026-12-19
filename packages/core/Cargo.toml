@@ -44,6 +44,14 @@ name = "el1read"
 required-features = ["native"]
 
 [[example]]
+name = "el1read_freshness"
+required-features = ["native"]
+
+[[example]]
+name = "el1read_record"
+required-features = ["native", "sign"]
+
+[[example]]
 name = "fees"
 required-features = ["native"]
 
