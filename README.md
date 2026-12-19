@@ -146,6 +146,8 @@ Each runs against Elysium testnet unless it takes `--network mainnet`. `chain`, 
 |---|---|
 | `cargo run -p df-elysium-core --example fees` | What a HYPE transfer costs, split between Elysium's execution and HyperEVM's data |
 | `cargo run -p df-elysium-core --example el1read` | EL1Read on testnet: its precompiles, how fresh its HyperCore data is, the HyperCore block each latest block is pinned to, and whether reads are on; each section says what to expect |
+| `cargo run -p df-elysium-core --example el1read_freshness -- --blocks 30` | Block by block: each block's HyperCore stamp against `status()` at the same block, and whether the data passes a freshness check; `--from 36849830` replays the stall of 2026-12-18 (Lagging, Stale, recovery) |
+| `cargo run -p df-elysium-core --example el1read_record` | A result computed off-chain tied to the HyperCore block it relied on and refused when stale: with the SDK, and on-chain with `El1Freshness` (`examples/support/El1Freshness.sol`, deployed and verified on testnet at `0xa2bcd50b4345f140f14cb77c05914297df3c9b39`); `--send` records one |
 | `cargo run -p df-elysium-core --example chain` | Everything the chain says of itself: head, ArbOS, owners, batch posters, gas limits and prices, the confirmed outbox |
 | `cargo run -p df-elysium-core --example send_hype -- --to 0x.. --amount 0.0001 --send` | Sends HYPE and prints the receipt: gas, HyperEVM's share, fee, explorer link |
 | `cargo run -p df-elysium-core --example transactions -- --send` | A transaction end to end: estimated, prepared, signed and recovered, sent, awaited, read back; three more on the kept nonce, the last synchronous |

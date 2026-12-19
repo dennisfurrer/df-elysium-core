@@ -2,6 +2,13 @@
 
 All notable changes to df-elysium-core.
 
+## 1.2.1
+
+Examples only; the API is the same as 1.2.0.
+
+- `el1read_freshness`: each block's HyperCore stamp against `status()` at the same block, and a freshness check, over the latest blocks or any earlier range (`--from`). On 60 sampled testnet blocks, `status()` at a block reported that block's own stamp exactly. A block from the delayed inbox has no stamp and `status()` keeps the last one, so its age grows; during a stall the sequencer stamps the same HyperCore height for about 40 s, and the state stays Fresh until the data is about 2 s old, so a check needs the age as well as the state.
+- `el1read_record` and `support/El1Freshness.sol`: a result computed off-chain tied to the HyperCore block it relied on, checked with the SDK and on-chain. `El1Freshness` reads `status()` from a contract, records a result with its Elysium block, HyperCore block and age, and reverts with `NotFresh` when the data is not usable. Deployed on testnet at `0xa2bcd50b4345f140f14cb77c05914297df3c9b39`, verified exact on Conduit's Sourcify. A gas estimate runs in a block not yet made, where the data can look up to about 2 s old; the example asks again when that estimate reverts.
+
 ## 1.2.0
 
 EL1Read on Elysium testnet, read from the chain: Kinetiq has not published its interface. Every 1.1 function and type keeps its signature.
