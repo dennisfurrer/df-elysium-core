@@ -2,7 +2,7 @@
 
 All notable changes to df-elysium-core.
 
-## Unreleased
+## 1.2.0
 
 EL1Read on Elysium testnet, read from the chain: Kinetiq has not published its interface. Every 1.1 function and type keeps its signature.
 
@@ -11,7 +11,7 @@ EL1Read on Elysium testnet, read from the chain: Kinetiq has not published its i
 - `el1read::header` and `el1read::parse`: the record each sequenced block carries after ArbOS's `startBlock` arguments, usually a `Stamp` with the HyperCore block it is pinned to, and the milliseconds of the block's time.
 - `el1read::probe` and `el1read::unavailable`: reads at `0x800`-`0x8ff` still revert with `EL1ReadUnavailable(uint8)`; the probe says when Kinetiq turns them on.
 - `Read::raw`: a read from a call's own calldata, for a precompile whose interface is not published.
-- The `el1read` example, and live tests that fail once reads are on.
+- The `el1read` example: each section says what it checks and what to expect. Live tests in `tests/live/el1read.rs`; one fails once reads are on.
 
 ## 1.1.1
 

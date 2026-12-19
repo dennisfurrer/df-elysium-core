@@ -9,13 +9,13 @@
 
 # df-elysium-core
 
-Rust SDK for [Elysium](https://elysium.kinetiq.xyz), Kinetiq's Arbitrum Orbit chain on HyperEVM: Nitro's JSON-RPC, ArbOS precompiles, gas, HYPE and ERC-20 bridging with HyperEVM, HyperCore deposit wallets, deploys and polling, with exact amounts, signing and native or wasm transports, on df-hyperliquid-core. Mainnet and testnet.
+Rust SDK for [Elysium](https://elysium.kinetiq.xyz), Kinetiq's Arbitrum Orbit chain on HyperEVM: Nitro's JSON-RPC, ArbOS precompiles, EL1Read's HyperCore status and block stamps on testnet, gas, HYPE and ERC-20 bridging with HyperEVM, HyperCore deposit wallets, deploys and polling, with exact amounts, signing and native or wasm transports, on df-hyperliquid-core. Mainnet and testnet.
 
 ## Install
 
 ```toml
 [dependencies]
-df-elysium-core = "1.1"
+df-elysium-core = "1.2"
 ```
 
 The default features are `sign` (keys and signatures) and `native` (reqwest). In the browser, use `default-features = false, features = ["sign", "web"]` (fetch). `offline` builds with neither transport.
@@ -69,7 +69,7 @@ An Elysium token is paired once, by anyone: `mirror::create_wallet` on Elysium a
 
 ## Not covered yet
 
-The HyperCore market-data precompile and the `ElysiumCoreWriter` predeploy arrive in an ArbOS upgrade about four weeks after mainnet; Kinetiq has not published their addresses or interfaces, so this crate does not cover them yet. Blob transactions are not supported on Elysium.
+EL1Read, the HyperCore market-data precompile, is installed on testnet (`0x800`-`0x8ff`, status at `0xe15`) but its reads are switched off and Kinetiq has not published its interface. `el1read` covers what the chain shows today: `status()`, the HyperCore block each block is pinned to, and a probe that says when reads are on. Typed reads of prices and books follow once the interface is published. The `ElysiumCoreWriter` predeploy is not on either network yet. Blob transactions are not supported on Elysium.
 
 ## SDK
 
@@ -89,6 +89,7 @@ df-elysium-core
 │   ├── wasm        Stylus: activation, parameters, cache
 │   ├── node        gas split, outbox proofs, batches, confirmations
 │   └── owner       chain owners, fee accounts, scheduled upgrades, and the rest
+├── el1read         HyperCore read precompile on testnet: status, block stamps, reads on or off
 ├── gas             fee caps, estimates split between Elysium and HyperEVM, costs in HYPE
 ├── account         signers, the kept nonce
 ├── transfer        HYPE, ERC-20s, Multicall3, Permit2
@@ -144,6 +145,7 @@ Each runs against Elysium testnet unless it takes `--network mainnet`. `chain`, 
 | Example | What it does |
 |---|---|
 | `cargo run -p df-elysium-core --example fees` | What a HYPE transfer costs, split between Elysium's execution and HyperEVM's data |
+| `cargo run -p df-elysium-core --example el1read` | EL1Read on testnet: its precompiles, how fresh its HyperCore data is, the HyperCore block each latest block is pinned to, and whether reads are on; each section says what to expect |
 | `cargo run -p df-elysium-core --example chain` | Everything the chain says of itself: head, ArbOS, owners, batch posters, gas limits and prices, the confirmed outbox |
 | `cargo run -p df-elysium-core --example send_hype -- --to 0x.. --amount 0.0001 --send` | Sends HYPE and prints the receipt: gas, HyperEVM's share, fee, explorer link |
 | `cargo run -p df-elysium-core --example transactions -- --send` | A transaction end to end: estimated, prepared, signed and recovered, sent, awaited, read back; three more on the kept nonce, the last synchronous |
