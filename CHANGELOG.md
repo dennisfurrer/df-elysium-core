@@ -2,6 +2,17 @@
 
 All notable changes to df-elysium-core.
 
+## Unreleased
+
+EL1Read on Elysium testnet, read from the chain: Kinetiq has not published its interface. Every 1.1 function and type keeps its signature.
+
+- `el1read`: the precompiles a fork put at `0x800`-`0x8ff` and `0xe15` at testnet block 36723025 (2026-12-17 16:00 UTC), ArbOS staying at 61.
+- `el1read::status()`: `status()` at `0xe15`, how fresh the HyperCore data is: state, HyperCore height and time, age in milliseconds.
+- `el1read::header` and `el1read::parse`: the record each sequenced block carries after ArbOS's `startBlock` arguments, usually a `Stamp` with the HyperCore block it is pinned to, and the milliseconds of the block's time.
+- `el1read::probe` and `el1read::unavailable`: reads at `0x800`-`0x8ff` still revert with `EL1ReadUnavailable(uint8)`; the probe says when Kinetiq turns them on.
+- `Read::raw`: a read from a call's own calldata, for a precompile whose interface is not published.
+- The `el1read` example, and live tests that fail once reads are on.
+
 ## 1.1.1
 
 - Docs only; the API is the same as 1.1.0. The README has an install section and a first example, a section on what is not covered yet, and the crate's description names mainnet, ERC-20 bridging and HyperCore deposit wallets. The crate docs and the reference app's README say what each covers.

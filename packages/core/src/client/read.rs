@@ -40,6 +40,13 @@ impl<T> Read<T> {
         Read { call: CallRequest::to(at, method.calldata(args)), decode }
     }
 
+    /// A read whose calldata is `call`'s as given, not a [`Method`]'s: for a precompile whose
+    /// interface is not published.
+    #[must_use]
+    pub fn raw(call: CallRequest, decode: fn(&[u8]) -> Result<T, AbiError>) -> Read<T> {
+        Read { call, decode }
+    }
+
     /// The same read as sent by `from`: what `msg.sender` is to the contract.
     #[must_use]
     pub fn from(mut self, from: Address) -> Read<T> {

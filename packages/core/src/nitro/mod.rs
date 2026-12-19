@@ -5,8 +5,8 @@
 //!
 //! A precompile's code reads `0xfe`; `eth_call` with the declared selectors works. The
 //! NodeInterface at `0xc8` has no code at all and answers only `eth_call` and `eth_estimateGas`.
-//! HyperEVM's HyperCore read precompiles (`0x...0800` on) and CoreWriter are not on Elysium: a call
-//! to them answers empty, as any address without code does.
+//! HyperEVM's CoreWriter is not on Elysium. `0x...0800` to `0x...08ff` hold Elysium's own HyperCore
+//! read precompile on testnet, not HyperEVM's: see [`crate::el1read`].
 //!
 //! [`Method`]: crate::client::Method
 //! [`Read`]: crate::client::Read

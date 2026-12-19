@@ -40,6 +40,10 @@ workspace = true
 all-features = true
 
 [[example]]
+name = "el1read"
+required-features = ["native"]
+
+[[example]]
 name = "fees"
 required-features = ["native"]
 

@@ -17,6 +17,7 @@ mod tap;
 
 mod bridge;
 mod client;
+mod el1read;
 mod mainnet;
 mod nitro;
 mod tokens;
