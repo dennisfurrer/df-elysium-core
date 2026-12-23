@@ -2,6 +2,15 @@
 
 All notable changes to df-elysium-core.
 
+## 1.3.0
+
+EL1Read's HyperCore height, and a scan of its addresses. Every 1.2 function and type keeps its signature.
+
+- `el1read::height()` and `el1read::HEIGHT`: `0x809` answers with the HyperCore block height, whatever the calldata, the same height `status()` reports in the same block.
+- `el1read::scan(calldata)` and `Scanned`: calls all 256 addresses at `0x800`-`0x8ff` in one `eth_call` and gives what each answered. On 2026-12-23 the other 255 still reverted with `EL1ReadUnavailable(2)`.
+- Corrected: the docs of 1.2 said every call to `0x800`-`0x8ff` reverts, which is wrong for `0x809`. `el1read::probe` checks `0x800` alone, so it does not notice another address being turned on; `scan` does.
+- The `el1read` example shows the height and which addresses answer. The live tests check the height against `status()` and fail when any address other than `0x809` is turned on.
+
 ## 1.2.1
 
 Examples only; the API is the same as 1.2.0.
