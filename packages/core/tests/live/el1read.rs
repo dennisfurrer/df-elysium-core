@@ -1,6 +1,6 @@
 //! Elysium testnet, read only: EL1Read's precompiles where the fork put them, `status()` against
-//! the stamp in the same block, and reads still switched off. The last check fails once Kinetiq
-//! turns reads on.
+//! the stamp in the same block, the height at `0x809`, and every other read still switched off. The
+//! last check fails once Kinetiq turns another address on.
 
 use df_elysium_core::client::BlockTag;
 use df_elysium_core::el1read::{self, State};
@@ -45,8 +45,28 @@ async fn status_reports_the_stamp_in_the_same_block() {
 
 #[tokio::test]
 #[ignore = "testnet"]
-async fn reads_are_still_switched_off() {
+async fn the_height_is_the_one_status_reports() {
     let client = reader();
+    let block = BlockTag::Number(client.block_number().await.unwrap() - 2);
+    let height = el1read::height().on(client.rpc(), block).await.unwrap();
+    assert_eq!(height, el1read::status().on(client.rpc(), block).await.unwrap().height);
+}
+
+#[tokio::test]
+#[ignore = "testnet"]
+async fn only_the_height_is_switched_on() {
+    let client = reader();
+    for calldata in [&[][..], &[0; 32], &[0; 64]] {
+        let all = client.read(&el1read::scan(calldata)).await.unwrap();
+        assert_eq!(all.len(), 256);
+        for one in all {
+            let want = if one.address == el1read::HEIGHT { None } else { Some(2) };
+            assert_eq!((one.success, one.unavailable()), (want.is_none(), want), "{one:?}");
+        }
+    }
+    let before = BlockTag::Number(el1read::TESTNET_FIRST_BLOCK - 1);
+    let all = el1read::scan(&[]).on(client.rpc(), before).await.unwrap();
+    assert!(all.iter().all(|one| one.success && one.size == 0), "no code before the fork");
     let error = client.read(&el1read::probe()).await.expect_err("EL1Read answered: reads are on");
     assert_eq!(el1read::unavailable(&error), Some(2), "{error}");
 }

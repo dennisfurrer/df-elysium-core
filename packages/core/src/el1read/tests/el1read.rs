@@ -108,6 +108,66 @@ fn the_read_range_is_0x800_to_0x8ff() {
     assert_eq!(FIRST.to_hex(), "0x0000000000000000000000000000000000000800");
     assert_eq!(LAST.to_hex(), "0x00000000000000000000000000000000000008ff");
     assert_eq!(STATUS.to_hex(), "0x0000000000000000000000000000000000000e15");
+    assert_eq!(HEIGHT.to_hex(), "0x0000000000000000000000000000000000000809");
+    assert!(is_read_address(HEIGHT));
     assert!(is_read_address(FIRST) && is_read_address(LAST));
     assert!(!is_read_address(STATUS) && !is_read_address(crate::nitro::ARB_SYS));
+}
+
+#[test]
+fn the_height_is_one_word() {
+    let read = height();
+    assert_eq!((read.call.to, read.call.data.is_empty()), (Some(HEIGHT), true));
+    let answer = bytes("0x0000000000000000000000000000000000000000000000000000000031241452");
+    assert_eq!(read.decode(&answer).unwrap(), 824_448_082);
+    assert!(read.decode(&answer[..31]).is_err());
+    assert!(read.decode(&[]).is_err(), "no code at the address: mainnet, or before the fork");
+    let mut wide = answer;
+    wide[23] = 1;
+    assert!(read.decode(&wide).is_err(), "more than 64 bits");
+}
+
+#[test]
+fn the_scan_s_code_jumps_to_its_loop_and_ends_with_the_calldata() {
+    let bare = scan(&[]).call;
+    assert_eq!((bare.to, bare.gas), (None, Some(45_000_000)));
+    assert_eq!(usize::from(bare.data[5]), bare.data.len(), "the calldata starts where the code ends");
+    let jump = bare.data.iter().rposition(|byte| *byte == 0x57).unwrap();
+    assert_eq!(bare.data[usize::from(bare.data[jump - 1])], 0x5b, "the jump goes to a JUMPDEST");
+
+    let calldata = [7u8; 300];
+    let code = scan(&calldata).call.data;
+    assert_eq!(code[..4], [0x62, 0, 1, 44]);
+    assert_eq!(code[bare.data.len()..], calldata);
+}
+
+#[test]
+fn a_scan_reads_each_address_s_record() {
+    let mut answer = Vec::new();
+    for low in 0u8..=255 {
+        let mut record = [0u8; 96];
+        if low == 9 {
+            record[15] = 1;
+            record[31] = 32;
+            record[60..64].copy_from_slice(&[0x31, 0x24, 0x14, 0x52]);
+        } else {
+            record[31] = 36;
+            record[32..36].copy_from_slice(&UNAVAILABLE);
+            record[67] = 2;
+        }
+        answer.extend_from_slice(&record);
+    }
+    let read = scan(&[]);
+    let all = read.decode(&answer).unwrap();
+    assert_eq!((all.len(), all[0].address, all[255].address), (256, FIRST, LAST));
+    let on: Vec<_> = all.iter().filter(|one| one.success).collect();
+    assert_eq!(on.len(), 1);
+    assert_eq!((on[0].address, on[0].size, on[0].unavailable()), (HEIGHT, 32, None));
+    assert_eq!(height().decode(&on[0].data).unwrap(), 824_448_082);
+    assert_eq!((all[0].size, all[0].data.len(), all[0].unavailable()), (36, 36, Some(2)));
+
+    answer[31] = 200;
+    let long = &read.decode(&answer).unwrap()[0];
+    assert_eq!((long.size, long.data.len()), (200, 64), "the first 64 bytes of a longer answer");
+    assert!(read.decode(&answer[1..]).is_err());
 }

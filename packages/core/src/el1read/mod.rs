@@ -4,9 +4,11 @@
 //! - A fork at testnet block [`TESTNET_FIRST_BLOCK`] (2026-12-17 16:00:00 UTC) put precompile code
 //!   at `0x...0800` to `0x...08ff` ([`FIRST`] to [`LAST`]) and at `0x...0e15` ([`STATUS`]). ArbOS
 //!   stayed at version 61.
-//! - Every call to `0x800`-`0x8ff`, with any calldata, from `eth_call` or from a transaction,
-//!   reverts with `EL1ReadUnavailable(uint8)` ([`unavailable`]). Reads are switched off until
-//!   Kinetiq turns them on; [`probe`] tells when that happens.
+//! - `0x809` ([`HEIGHT`]) answers with the HyperCore block height, whatever the calldata
+//!   ([`height`]).
+//! - Every other address in `0x800`-`0x8ff` reverts with `EL1ReadUnavailable(uint8)`
+//!   ([`unavailable`]) as of 2026-12-23. [`scan`] calls all 256 in one `eth_call` and tells which
+//!   ones answer.
 //! - Each sequenced block records the HyperCore block it is pinned to: ArbOS's `startBlock`
 //!   transaction carries a short [`Header`] after its arguments, usually a [`Stamp`] with the
 //!   HyperCore height and time ([`header`]).
@@ -37,6 +39,8 @@ const fn at(high: u8, low: u8) -> Address {
 pub const FIRST: Address = at(0x08, 0x00);
 /// The last of them: 256 addresses in all.
 pub const LAST: Address = at(0x08, 0xff);
+/// The read address that answers with the HyperCore block height.
+pub const HEIGHT: Address = at(0x08, 0x09);
 /// The precompile whose `status()` reports how fresh the HyperCore data is.
 pub const STATUS: Address = at(0x0e, 0x15);
 
@@ -57,7 +61,8 @@ pub fn is_read_address(address: Address) -> bool {
 pub const UNAVAILABLE: [u8; 4] = [0xf8, 0x79, 0xcf, 0x5f];
 
 /// The reason in an `EL1ReadUnavailable` revert's data, if `data` is one. Seen on testnet: `1` in
-/// the fork's first block, before any HyperCore data had arrived; `2` at every block since.
+/// the fork's first block, before any HyperCore data had arrived; `2` since, at every address but
+/// [`HEIGHT`].
 #[must_use]
 pub fn unavailable_reason(data: &[u8]) -> Option<u8> {
     match data {
@@ -78,10 +83,114 @@ pub fn unavailable(error: &ReadError) -> Option<u8> {
 }
 
 /// An empty call to [`FIRST`], answered as raw bytes. While reads are off it fails with
-/// `EL1ReadUnavailable` ([`unavailable`]); any other answer means Kinetiq has turned them on.
+/// `EL1ReadUnavailable` ([`unavailable`]); any other answer means Kinetiq has turned `0x800` on. It
+/// says nothing about the other addresses: [`scan`] calls them all.
 #[must_use]
 pub fn probe() -> Read<Vec<u8>> {
     Read::raw(CallRequest::to(FIRST, Vec::new()), |answer| Ok(answer.to_vec()))
+}
+
+/// The HyperCore block height at [`HEIGHT`], the same as [`Status::height`] in the same block.
+#[must_use]
+pub fn height() -> Read<u64> {
+    Read::raw(CallRequest::to(HEIGHT, Vec::new()), |answer| {
+        let word: &[u8; 32] =
+            answer.try_into().map_err(|_| AbiError::Type(format!("height: {} bytes, not one word", answer.len())))?;
+        if word[..24].iter().any(|byte| *byte != 0) {
+            return Err(AbiError::Type("height: more than 64 bits".to_owned()));
+        }
+        word64(word, 24).ok_or_else(|| AbiError::Type("height: not one word".to_owned()))
+    })
+}
+
+/// What one read address answered in a [`scan`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Scanned {
+    pub address: Address,
+    /// Whether the call succeeded.
+    pub success: bool,
+    /// How many bytes it returned or reverted with.
+    pub size: u64,
+    /// The first of those bytes, 64 at most.
+    pub data: Vec<u8>,
+}
+
+impl Scanned {
+    /// The reason, if the address reverted with `EL1ReadUnavailable`.
+    #[must_use]
+    pub fn unavailable(&self) -> Option<u8> {
+        if self.success { None } else { unavailable_reason(&self.data) }
+    }
+}
+
+/// The read addresses, [`FIRST`] to [`LAST`].
+const ADDRESSES: usize = 256;
+/// What the scan returns for each: a word with the success flag above the size, then 64 bytes.
+const RECORD: usize = 96;
+/// The gas a scan's `eth_call` asks for: 100,000 for each address, and the scan's own.
+const SCAN_GAS: u64 = 45_000_000;
+
+/// Calls all 256 read addresses with the same `calldata`, in one `eth_call`, and gives their
+/// answers in order. The call runs as init code that is never deployed, so nothing is sent. Each
+/// address gets 100,000 gas: one that needs more shows as failed. An address may also fail because
+/// `calldata` is not what it expects; [`Scanned::unavailable`] tells the ones that are off.
+///
+/// Before the fork, and on mainnet, the addresses have no code: every call succeeds with 0 bytes.
+#[must_use]
+pub fn scan(calldata: &[u8]) -> Read<Vec<Scanned>> {
+    let call = CallRequest { gas: Some(SCAN_GAS), data: scan_code(calldata), ..CallRequest::default() };
+    Read::raw(call, |answer| {
+        if answer.len() != ADDRESSES * RECORD {
+            return Err(AbiError::Type(format!("scan: {} bytes, not {}", answer.len(), ADDRESSES * RECORD)));
+        }
+        (0u8..=255).zip(answer.chunks_exact(RECORD)).map(|(low, record)| scanned(at(0x08, low), record)).collect()
+    })
+}
+
+fn scanned(address: Address, record: &[u8]) -> Result<Scanned, AbiError> {
+    let short = || AbiError::Type("scan: a record cut short".to_owned());
+    let success = record.get(15).ok_or_else(short)? == &1;
+    let size = word64(record, 24).ok_or_else(short)?;
+    let kept = usize::try_from(size).unwrap_or(usize::MAX).min(64);
+    let data = record.get(32..32 + kept).ok_or_else(short)?.to_vec();
+    Ok(Scanned { address, success, size, data })
+}
+
+/// The scan's init code: copies the calldata after it to memory at `0x6000`, calls each address,
+/// writes its record at `96 * index` and returns the records.
+fn scan_code(calldata: &[u8]) -> Vec<u8> {
+    const LENGTH: u8 = 65;
+    const LOOP: u8 = 12;
+    let [.., a, b, c] = calldata.len().to_be_bytes();
+    #[rustfmt::skip]
+    let mut code = vec![
+        0x62, a, b, c,          // PUSH3 calldata length
+        0x60, LENGTH,           // PUSH1 where the calldata starts in the code
+        0x61, 0x60, 0x00,       // PUSH2 0x6000
+        0x39,                   // CODECOPY
+        0x60, 0x00,             // PUSH1 0: the index
+        0x5b,                   // JUMPDEST: LOOP
+        0x80, 0x60, 0x60, 0x02, // the record's offset, index * 96
+        0x60, 0x40,             // PUSH1 64: bytes kept of the answer
+        0x81, 0x60, 0x20, 0x01, // where they go: the offset + 32
+        0x62, a, b, c,          // PUSH3 calldata length
+        0x61, 0x60, 0x00,       // PUSH2 0x6000
+        0x85, 0x61, 0x08, 0x00, 0x01, // the address: 0x800 + index
+        0x62, 0x01, 0x86, 0xa0, // PUSH3 100,000 gas
+        0xfa,                   // STATICCALL
+        0x60, 0x80, 0x1b,       // the success flag, shifted left by 128 bits
+        0x3d, 0x17,             // OR RETURNDATASIZE
+        0x81, 0x52,             // MSTORE at the record's offset
+        0x50,                   // POP the offset
+        0x60, 0x01, 0x01,       // index + 1
+        0x80, 0x61, 0x01, 0x00, 0x11, // 256 > index
+        0x60, LOOP, 0x57,       // JUMPI
+        0x61, 0x60, 0x00,       // PUSH2 0x6000: 256 records of 96 bytes
+        0x60, 0x00,             // PUSH1 0
+        0xf3,                   // RETURN
+    ];
+    code.extend_from_slice(calldata);
+    code
 }
 
 pub const STATUS_METHOD: Method = Method::new(

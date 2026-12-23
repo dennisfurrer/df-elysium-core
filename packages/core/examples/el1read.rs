@@ -1,5 +1,5 @@
 //! EL1Read on Elysium testnet: the precompiles' code, how fresh their HyperCore data is, the
-//! HyperCore block each of the latest blocks is pinned to, and whether reads are on yet. Each
+//! HyperCore block each of the latest blocks is pinned to, and which reads are on. Each
 //! section prints what it checks and what to expect: `cargo run -p df-elysium-core --example
 //! el1read`.
 
@@ -16,8 +16,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!();
     println!("EL1Read is Elysium's precompile for reading HyperCore data (prices, order books,");
     println!("balances) from a contract. Kinetiq installed it on testnet at block {}", el1read::TESTNET_FIRST_BLOCK);
-    println!("(2026-12-17 16:00 UTC) and has not published its interface yet. Reads are switched");
-    println!("off for now; this example shows what can be checked today.");
+    println!("(2026-12-17 16:00 UTC) and has not published its interface yet. Of the 256 read");
+    println!("addresses only the HyperCore block height answers; this example shows what can be");
+    println!("checked today.");
 
     section("1. The precompiles");
     println!("Expected: code 0xfe (a precompile) at the read address and the status address.");
@@ -64,17 +65,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("  block {number}  {line}");
     }
 
-    section("4. Reads at 0x...0800");
-    println!("Expected today: every read reverts with EL1ReadUnavailable(2). Any other answer means");
-    println!("Kinetiq has turned reads on.");
-    match client.read(&el1read::probe()).await {
-        Ok(answer) => println!("  ON: 0x800 answered {} bytes; reads are switched on", answer.len()),
-        Err(error) => match el1read::unavailable(&error) {
-            Some(2) => println!("  off, as expected: EL1ReadUnavailable(2)"),
-            Some(reason) => println!("  off with a new reason: EL1ReadUnavailable({reason})"),
-            None => println!("  changed: 0x800 failed with something else: {error}"),
-        },
+    section("4. The HyperCore block height: 0x...0809");
+    println!("Expected: a height above the one in section 2, by about 14 blocks for each second since.");
+    println!("  HyperCore block   {}", client.read(&el1read::height()).await?);
+
+    section("5. Which of the 256 read addresses answer: 0x...0800 to 0x...08ff");
+    println!("All are called in one eth_call, with empty calldata. Expected today: 0x...0809 answers");
+    println!("and the other 255 revert with EL1ReadUnavailable(2). Any other address listed means");
+    println!("Kinetiq has changed something.");
+    let mut off = 0;
+    for one in client.read(&el1read::scan(&[])).await? {
+        match (one.success, one.unavailable()) {
+            (true, _) => println!("  {}  answers, {} bytes", one.address, one.size),
+            (false, Some(2)) => off += 1,
+            (false, Some(reason)) => println!("  {}  EL1ReadUnavailable({reason})", one.address),
+            (false, None) => println!("  {}  another failure, {} bytes", one.address, one.size),
+        }
     }
+    println!("  {off} addresses are off: EL1ReadUnavailable(2)");
     Ok(())
 }
 
