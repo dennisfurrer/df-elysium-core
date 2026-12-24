@@ -6,7 +6,7 @@ use df_elysium_core::client::{BlockTag, Call, Read, ReadError};
 use df_elysium_core::el1read::{self, Condition, OrderState, PriceKind, Refusal, Side};
 use df_elysium_core::{Address, U256};
 
-use crate::tap::{patiently, reader};
+use crate::tap::reader;
 
 /// A market maker on HyperCore testnet: orders resting on several markets, and fills all day.
 const MAKER: &str = "0x8ff01cfe4989a4e6891c4b4cdab5ef2de0a8f6d0";
@@ -16,8 +16,7 @@ const BTC: u32 = 3;
 const ETH: u32 = 4;
 
 async fn try_read<T>(read: &Read<T>) -> Result<T, ReadError> {
-    let client = reader();
-    patiently(|| client.read(read)).await
+    reader().read(read).await
 }
 
 async fn read<T>(name: &str, read: Read<T>) -> T {
@@ -122,18 +121,18 @@ async fn funding_reads_the_newest_payment() {
 #[ignore = "testnet"]
 async fn the_pins_the_clock_and_the_health_agree() {
     let client = reader();
-    let number = patiently(|| client.block_number()).await.unwrap() - 2;
+    let number = client.block_number().await.unwrap() - 2;
     let at = BlockTag::Number(number);
-    let pin = patiently(|| async { el1read::core_block(0).on(client.rpc(), at).await }).await.unwrap();
-    let health = patiently(|| async { el1read::health().on(client.rpc(), at).await }).await.unwrap();
-    let live = patiently(|| async { el1read::require_live(60_000).on(client.rpc(), at).await }).await.unwrap();
-    let time = patiently(|| async { el1read::block_time_ms().on(client.rpc(), at).await }).await.unwrap();
+    let pin = el1read::core_block(0).on(client.rpc(), at).await.unwrap();
+    let health = el1read::health().on(client.rpc(), at).await.unwrap();
+    let live = el1read::require_live(60_000).on(client.rpc(), at).await.unwrap();
+    let time = el1read::block_time_ms().on(client.rpc(), at).await.unwrap();
     assert_eq!((pin.height, pin.time_ms, pin.epoch), (health.core_height, health.core_time_ms, health.epoch));
     assert_eq!((live.height, live.time_ms), (pin.height, pin.time_ms));
     assert_eq!(number - pin.pinned_block, health.blocks_since_pin);
     assert_eq!(time.saturating_sub(pin.time_ms), health.core_age_ms);
     assert!(health.status == Condition::Live && health.is_live(5_000), "{health:?}");
-    let block = patiently(|| client.block(at, false)).await.unwrap().unwrap();
+    let block = client.block(at, false).await.unwrap().unwrap();
     assert_eq!(time / 1_000, block.timestamp);
     let earlier = read("core_block_at", el1read::core_block_at(pin.height - 100)).await;
     assert!(earlier.height <= pin.height - 100 && earlier.pinned_block < pin.pinned_block, "{earlier:?}");
@@ -147,8 +146,8 @@ async fn refusals_say_why() {
     let error = try_read(&el1read::core_block(el1read::PINS)).await.expect_err("past the oldest pin");
     assert_eq!(el1read::refusal(&error), Some(Refusal::NotAvailable { at: el1read::PINS }));
     let client = reader();
-    let old = BlockTag::Number(patiently(|| client.block_number()).await.unwrap() - 1_000);
-    let error = patiently(|| async { el1read::l2_book_info(BTC).on(client.rpc(), old).await }).await;
+    let old = BlockTag::Number(client.block_number().await.unwrap() - 1_000);
+    let error = el1read::l2_book_info(BTC).on(client.rpc(), old).await;
     assert_eq!(el1read::refusal(&error.expect_err("an old block")), Some(Refusal::Unavailable { reason: 2 }));
 }
 
@@ -174,8 +173,7 @@ async fn heavy_reads_are_declared_as_the_node_does() {
         let call = Call { to: read.to, value: U256::ZERO, data: read.data.clone() };
         let ours = el1read::access_list([&read]).unwrap();
         assert_eq!(el1read::check_reads([&read]), Ok(()));
-        let list = || client.run(nitro::create_access_list(from, &call, 500_000, BlockTag::Latest));
-        let node = patiently(list).await.unwrap();
+        let node = client.run(nitro::create_access_list(from, &call, 500_000, BlockTag::Latest)).await.unwrap();
         assert_eq!((&node.access_list, &node.error), (&ours, &None), "{read:?}");
     }
 }

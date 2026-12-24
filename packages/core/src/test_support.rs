@@ -84,6 +84,12 @@ pub(crate) fn el1(part: &str, name: &str) -> Value {
     found.unwrap_or_else(|| panic!("no {part} {name}")).clone()
 }
 
+/// The logs of the `nth` recorded EL1Write receipt.
+pub(crate) fn el1_logs(nth: usize) -> Vec<Log> {
+    let file: Value = serde_json::from_str(EL1).unwrap();
+    serde_json::from_value(file["receipts"][nth]["logs"].clone()).unwrap()
+}
+
 /// What `read` makes of the recording `name`, once it is shown to be the same call.
 pub(crate) fn recorded<T>(read: &Read<T>, part: &str, name: &str) -> T {
     let entry = el1(part, name);

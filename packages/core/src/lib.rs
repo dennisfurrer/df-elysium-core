@@ -3,8 +3,9 @@
 //! - [`client`]: the [`Client`], the network, the JSON-RPC Nitro adds, typed contract calls and
 //!   reads.
 //! - [`nitro`]: ArbOS's precompiles and the NodeInterface.
-//! - [`el1read`]: Elysium's HyperCore read precompile on testnet: positions, balances, margin and
-//!   prices, how fresh they are, and the access list a transaction needs to read them.
+//! - [`el1read`]: HyperCore read from Elysium, on testnet: prices, books, balances, positions, orders,
+//!   fills and funding, how fresh they are, and the access list a transaction needs to read them.
+//! - [`el1write`]: HyperCore orders and other actions sent from an Elysium contract, on testnet.
 //! - [`gas`]: what a transaction costs, Elysium's gas and HyperEVM's data split.
 //! - [`account`]: signers, balances and nonces.
 //! - [`transfer`]: HYPE, ERC-20s and Multicall3.
@@ -22,6 +23,7 @@ pub mod bridge;
 pub mod client;
 pub mod deploy;
 pub mod el1read;
+pub mod el1write;
 pub mod gas;
 pub mod live;
 pub mod nitro;

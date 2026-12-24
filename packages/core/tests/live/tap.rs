@@ -12,7 +12,8 @@ use serde_json::Value;
 
 use crate::shape::added;
 
-/// The real wire, keeping each request's body and its answer's text.
+/// The real wire, keeping each request's body and its answer's text. It asks again, later each time,
+/// while a public node says it was asked too often.
 pub struct Tap {
     wire: Native,
     kept: RefCell<Vec<(String, String)>>,
@@ -22,11 +23,23 @@ impl Http for Tap {
     fn send(&self, request: Request) -> impl Future<Output = Result<Response, TransportError>> {
         let body = String::from_utf8_lossy(&request.body).into_owned();
         async move {
-            let answer = self.wire.send(request).await?;
-            self.kept.borrow_mut().push((body, answer.text()));
-            Ok(answer)
+            let mut wait = Duration::from_secs(1);
+            loop {
+                let answer = self.wire.send(request.clone()).await?;
+                if too_often(&answer) && wait < Duration::from_secs(10) {
+                    tokio::time::sleep(wait).await;
+                    wait *= 2;
+                    continue;
+                }
+                self.kept.borrow_mut().push((body, answer.text()));
+                return Ok(answer);
+            }
         }
     }
+}
+
+fn too_often(answer: &Response) -> bool {
+    answer.status == 429 || answer.text().contains("rate limited")
 }
 
 fn tap() -> Tap {
@@ -41,27 +54,6 @@ pub fn reader() -> Client<Tap> {
 /// HyperEVM testnet, Elysium's parent, through a [`Tap`].
 pub fn parent() -> Rpc<Tap> {
     Rpc::new(tap(), Network::Testnet.hyperliquid().evm_rpc_url())
-}
-
-/// Runs `ask` again, a little later each time, while the public node says it was asked too often.
-pub async fn patiently<T, E: std::fmt::Display, F: Future<Output = Result<T, E>>>(
-    mut ask: impl FnMut() -> F,
-) -> Result<T, E> {
-    let mut wait = Duration::from_millis(400);
-    loop {
-        match ask().await {
-            Err(error) if wait < Duration::from_secs(8) && too_often(&error.to_string()) => {
-                tokio::time::sleep(wait).await;
-                wait *= 2;
-            }
-            other => return other,
-        }
-    }
-}
-
-fn too_often(error: &str) -> bool {
-    let error = error.to_lowercase();
-    ["429", "rate limit", "-32017", "too many requests"].iter().any(|sign| error.contains(sign))
 }
 
 /// The last answer the wire got, as JSON.

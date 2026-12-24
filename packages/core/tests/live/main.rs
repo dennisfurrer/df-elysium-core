@@ -19,6 +19,7 @@ mod bridge;
 mod client;
 mod el1more;
 mod el1read;
+mod el1write;
 mod mainnet;
 mod nitro;
 mod tokens;
