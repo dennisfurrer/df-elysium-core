@@ -22,7 +22,7 @@ The rest of EL1Read, whose interface Kinetiq has published, and EL1Write, HyperC
   - `intents` from a receipt's logs, `cloid_for` and `batch_cloid`, `FillReport`, and `lane_error`.
 - `el1write::agent` and `el1write::Answer`, **observed on testnet and not in Kinetiq's docs**, so they can change without notice:
   - `agent::agent` works out the address a HyperCore account has to approve, for the 2 of 32 shards whose parent key is public, and answers `None` for the others.
-  - `Answer::signer` and `BatchAnswer::signer` say who signed a callback. An unapproved agent signs too, so a contract can ask for a verdict to learn its agent, whatever the shard. Checked on five real answers and in the send suite. The batch form was read from contracts' code and has not been checked against a real batch.
+  - `Answer::signer` and `BatchAnswer::signer` say who signed a callback. An unapproved agent signs too, so a contract can ask for a verdict to learn its agent, whatever the shard. Checked on five real answers of each kind, the batches with one order each, and in the send suite. `dispatched` and `dispatched_batches` read them from a delivery's input.
 - The `el1write` example. The send suite has a contract that asks for a verdict and reads who signed it. The live suite waits when a public node says it was asked too often.
 
 ## 1.4.0-beta

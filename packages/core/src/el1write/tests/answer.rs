@@ -1,5 +1,5 @@
 //! Answers: five real ones delivered on Elysium testnet on 2026-12-24, and the digests viem computes
-//! for made up ones. No real batch answer was public that day.
+//! for made up ones. The batch digest was also held against five real batch answers that evening.
 
 use crate::client::TESTNET_CHAIN_ID;
 use crate::test_support::{address, el1_callbacks};
@@ -102,6 +102,23 @@ fn several_answers_in_one_transaction_all_read() {
     assert_eq!(dispatched(&dispatch(&then_another_kind)).len(), 1);
     assert_eq!(dispatched(&dispatch(&one[..146])), [], "cut short");
     assert_eq!(dispatched(&[0; 40]), [], "another call");
+}
+
+#[test]
+fn a_batch_s_answer_travels_as_a_whole_call() {
+    let calldata = hex::decode(BATCH_CALL).unwrap();
+    let input = &el1_callbacks()[0];
+    let one = &input[68..68 + 147];
+    let dispatch = |items: &[u8]| DISPATCH.calldata(&[crate::client::Arg::Bytes(items)]);
+    let length = u16::try_from(calldata.len()).unwrap().to_be_bytes();
+    let batch = [&[CALL][..], address(EMITTER).bytes(), &[0, 1, 0xec, 0x30], &length, &calldata].concat();
+    let expected = BatchAnswer::decode(address(EMITTER), &calldata).unwrap();
+    assert_eq!(dispatched_batches(&dispatch(&batch)), [expected.clone()]);
+
+    let mixed = dispatch(&[one, &batch, one].concat());
+    assert_eq!((dispatched(&mixed).len(), dispatched_batches(&mixed)), (2, vec![expected]));
+    assert_eq!(dispatched_batches(&dispatch(&batch[..batch.len() - 1])), [], "cut short");
+    assert_eq!(dispatched_batches(input), [], "no batch in it");
 }
 
 #[test]

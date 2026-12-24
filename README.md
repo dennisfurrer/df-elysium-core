@@ -114,7 +114,7 @@ let known = client.read(&el1read::order_by_cloid(account, 3, intent.cloid())).aw
 
 ## Not covered yet
 
-- What a fill report of EL1Write is signed over is not known, so a real one cannot be told from a made up one. The digest of a batch's answer has not been checked against a real one.
+- What a fill report of EL1Write is signed over is not known, so a real one cannot be told from a made up one.
 - The aggregates Kinetiq's docs mention (depth around the mid, flow imbalance, slippage) have no read.
 - Blob transactions are not supported on Elysium.
 

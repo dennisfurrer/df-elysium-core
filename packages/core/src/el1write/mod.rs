@@ -36,7 +36,7 @@ mod registry;
 mod verdict;
 
 pub use action::{Action, BadAction, MAX_BATCH, Modify, Order, action_id};
-pub use answer::{Answer, BatchAnswer, Element, VERDICT_DISPATCHER, dispatched};
+pub use answer::{Answer, BatchAnswer, Element, VERDICT_DISPATCHER, dispatched, dispatched_batches};
 pub use df_hyperliquid_core::client::evm::corewriter::{Abstraction, BorrowLendOp, ORDER_DECIMALS, OutcomeOp, Tif};
 pub use errors::{ERRORS, LaneError, lane_error};
 pub use fill::{FillReport, REPORT_LENGTH};

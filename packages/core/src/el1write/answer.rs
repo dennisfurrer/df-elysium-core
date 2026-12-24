@@ -6,7 +6,7 @@
 //!
 //! - [`Answer`]: checked on five real answers. Each recovers to the agent HyperCore lists for the
 //!   account.
-//! - [`BatchAnswer`]: **not checked against a real batch answer yet.** Do not rely on it alone.
+//! - [`BatchAnswer`]: checked on five real answers, each to a batch of one order that filled.
 //! - Fill reports are signed over a third layout, which this crate does not know. A
 //!   [`FillReport`](super::FillReport) here says what it claims, not that it is true.
 //!
@@ -103,7 +103,7 @@ pub struct Element {
     pub filled_sz: u128,
 }
 
-/// What `onBatchVerdict` tells a receiver. Its digest has **not been checked against a real one**.
+/// What `onBatchVerdict` tells a receiver.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BatchAnswer {
     pub receiver: Address,
@@ -142,8 +142,8 @@ impl BatchAnswer {
         Ok(BatchAnswer { receiver, intent, status, core_height, elements, signature })
     }
 
-    /// What the agent signs, as receivers' code has it. `None` for more than 255 elements, which no
-    /// batch has.
+    /// What the agent signed, on the Elysium chain numbered `chain`. `None` for more than 255 elements,
+    /// which no batch has.
     #[must_use]
     pub fn digest(&self, chain: u64) -> Option<[u8; 32]> {
         let mut packed = Vec::with_capacity(self.elements.len() * 41);
@@ -159,7 +159,7 @@ impl BatchAnswer {
         Some(keccak256(&input))
     }
 
-    /// Who signed it, if the digest is what it was read to be.
+    /// Who signed it: the emitter's agent, if the answer is real.
     #[cfg(feature = "sign")]
     pub fn signer(&self, chain: u64) -> Result<Address, SignError> {
         signer(&self.digest(chain).ok_or(SignError::Unrecoverable)?, &self.signature)
@@ -168,47 +168,79 @@ impl BatchAnswer {
 
 /// `dispatch(bytes)`, the call that delivers callbacks.
 const DISPATCH: Method = Method::new("dispatch(bytes)", "");
-/// The first byte of an item that carries an action's answer.
+/// The first byte of an item that carries an action's answer, packed.
 const SINGLE: u8 = 2;
+/// The same for a whole call to the receiver, as a batch's answer travels.
+const CALL: u8 = 0;
 
-/// The answers a transaction to [`VERDICT_DISPATCHER`] delivered, from its input. One transaction can
-/// carry several. It stops at the first item that is not an action's answer, since how long a batch's
-/// or a fill's is packed is not known: a batch's receiver has to read its own calldata.
-#[must_use]
-pub fn dispatched(input: &[u8]) -> Vec<Answer> {
-    let Ok(tokens) = arguments(&DISPATCH, input) else { return Vec::new() };
-    let [Token::Bytes(items)] = tokens.as_slice() else { return Vec::new() };
-    let mut items = items.as_slice();
-    let mut answers = Vec::new();
-    while let Some((answer, rest)) = item(items) {
-        answers.push(answer);
-        items = rest;
-    }
-    answers
+/// What one transaction to the dispatcher can carry several of.
+enum Item<'a> {
+    Answer(Answer),
+    Call(Address, &'a [u8]),
 }
 
-/// One packed answer: its kind, the receiver, the gas for it in four bytes, then what `onVerdict` takes.
-fn item(items: &[u8]) -> Option<(Answer, &[u8])> {
-    let (&kind, rest) = items.split_first()?;
-    if kind != SINGLE {
-        return None;
+/// The answers to single actions that a transaction to [`VERDICT_DISPATCHER`] delivered, from its
+/// input. One transaction can carry several. It stops at an item of a kind not seen so far.
+#[must_use]
+pub fn dispatched(input: &[u8]) -> Vec<Answer> {
+    items(input, |item| match item {
+        Item::Answer(answer) => Some(answer),
+        Item::Call(..) => None,
+    })
+}
+
+/// The answers to batches that it delivered, as [`dispatched`] gives those to single actions.
+#[must_use]
+pub fn dispatched_batches(input: &[u8]) -> Vec<BatchAnswer> {
+    items(input, |item| match item {
+        Item::Call(receiver, calldata) => BatchAnswer::decode(receiver, calldata).ok(),
+        Item::Answer(_) => None,
+    })
+}
+
+fn items<T>(input: &[u8], take: impl Fn(Item<'_>) -> Option<T>) -> Vec<T> {
+    let Ok(tokens) = arguments(&DISPATCH, input) else { return Vec::new() };
+    let [Token::Bytes(packed)] = tokens.as_slice() else { return Vec::new() };
+    let mut packed = packed.as_slice();
+    let mut taken = Vec::new();
+    while let Some((item, rest)) = item(packed) {
+        taken.extend(take(item));
+        packed = rest;
     }
+    taken
+}
+
+/// One packed item: its kind, the receiver, and the gas for it in four bytes. Then what `onVerdict`
+/// takes, packed, or a whole call after its length in two bytes.
+fn item(items: &[u8]) -> Option<(Item<'_>, &[u8])> {
+    let (&kind, rest) = items.split_first()?;
     let (receiver, rest) = rest.split_first_chunk::<20>()?;
+    let receiver = Address::from_bytes(*receiver);
     let (_gas, rest) = rest.split_first_chunk::<4>()?;
-    let (intent, rest) = rest.split_first_chunk::<32>()?;
-    let (status, rest) = rest.split_first()?;
-    let (core_height, rest) = rest.split_first_chunk::<8>()?;
-    let (filled_sz, rest) = rest.split_first_chunk::<16>()?;
-    let (signature, rest) = rest.split_first_chunk::<65>()?;
-    let answer = Answer {
-        receiver: Address::from_bytes(*receiver),
-        intent: B256(*intent),
-        status: Verdict::from_code(*status),
-        core_height: u64::from_be_bytes(*core_height),
-        filled_sz: u128::from_be_bytes(*filled_sz),
-        signature: *signature,
-    };
-    Some((answer, rest))
+    match kind {
+        SINGLE => {
+            let (intent, rest) = rest.split_first_chunk::<32>()?;
+            let (status, rest) = rest.split_first()?;
+            let (core_height, rest) = rest.split_first_chunk::<8>()?;
+            let (filled_sz, rest) = rest.split_first_chunk::<16>()?;
+            let (signature, rest) = rest.split_first_chunk::<65>()?;
+            let answer = Answer {
+                receiver,
+                intent: B256(*intent),
+                status: Verdict::from_code(*status),
+                core_height: u64::from_be_bytes(*core_height),
+                filled_sz: u128::from_be_bytes(*filled_sz),
+                signature: *signature,
+            };
+            Some((Item::Answer(answer), rest))
+        }
+        CALL => {
+            let (length, rest) = rest.split_first_chunk::<2>()?;
+            let (calldata, rest) = rest.split_at_checked(usize::from(u16::from_be_bytes(*length)))?;
+            Some((Item::Call(receiver, calldata), rest))
+        }
+        _ => None,
+    }
 }
 
 /// What both digests start with, packed.
