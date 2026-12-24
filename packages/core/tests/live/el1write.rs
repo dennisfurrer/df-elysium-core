@@ -14,8 +14,8 @@ use crate::tap::{parent, reader};
 /// A contract linked to a HyperCore account at its own address, both of someone else's.
 const EMITTER: &str = "0x33d185c9389587bd23a44d13e1f58270a4fff8f1";
 const OTHER: &str = "0x2f15bca87b4657eea63b2cc1640e51d6a465206c";
-/// Not linked.
-const STRANGER: &str = "0x582528641b1eb420c57a335a747b374cd36d885d";
+/// Nobody's, so not linked.
+const STRANGER: &str = "0x1111111111111111111111111111111111111111";
 
 fn address(text: &str) -> Address {
     text.parse().unwrap()
