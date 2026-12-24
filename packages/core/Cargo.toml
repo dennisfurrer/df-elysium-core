@@ -1,6 +1,6 @@
 [package]
 name = "df-elysium-core"
-description = "Elysium SDK for Rust on df-hyperliquid-core, mainnet and testnet: Nitro JSON-RPC, ArbOS precompiles, gas, HYPE and ERC-20 bridging with HyperEVM, HyperCore deposit wallets, deploys and polling, with exact amounts and signing. Native and wasm."
+description = "Elysium SDK for Rust on df-hyperliquid-core, mainnet and testnet: Nitro JSON-RPC, ArbOS precompiles, HyperCore reads and orders through EL1Read and EL1Write, gas, HYPE and ERC-20 bridging with HyperEVM, HyperCore deposit wallets, deploys and polling, with exact amounts and signing. Native and wasm."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -53,6 +53,10 @@ required-features = ["native", "sign"]
 
 [[example]]
 name = "el1read_record"
+required-features = ["native", "sign"]
+
+[[example]]
+name = "el1write"
 required-features = ["native", "sign"]
 
 [[example]]

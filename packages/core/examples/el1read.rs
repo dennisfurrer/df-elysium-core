@@ -16,8 +16,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!();
     println!("EL1Read is Elysium's precompile for reading HyperCore data (prices, order books,");
     println!("balances) from a contract. Kinetiq installed it on testnet at block {}", el1read::TESTNET_FIRST_BLOCK);
-    println!("(2026-12-17 16:00 UTC) and has not published its interface yet. The reads at 0x...0800");
-    println!("to 0x...0814 answer since 2026-12-24; the example el1read_reads makes typed ones.");
+    println!("(2026-12-17 16:00 UTC); it answers since 2026-12-24. The example el1read_reads makes typed");
+    println!("reads. Kinetiq's docs: https://elysium.kinetiq.xyz/docs/el1read");
 
     section("1. The precompiles");
     println!("Expected: code 0xfe (a precompile) at the read address and the status address.");
@@ -28,13 +28,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     section("2. Freshness of the HyperCore data: status() at 0x...0e15");
-    println!("Expected: state Fresh and data about 200 to 400 ms old. The state turns Lagging");
-    println!("above about 2 s and Stale above about 40 s, when the sequencer stops stamping blocks.");
+    println!("Expected: state Fresh and data about 200 to 400 ms old. The state turns Lagging above");
+    println!("2 s, Stale while HyperCore is halted for an upgrade, and 2 in any other outage.");
     let status = client.read(&el1read::status()).await?;
     let state = match status.state {
         State::Fresh => "Fresh: HyperCore data is arriving".to_owned(),
         State::Lagging => "Lagging: the data is more than about 2 s old".to_owned(),
-        State::Stale => "Stale: the data is more than about 40 s old".to_owned(),
+        State::Stale => "Stale: HyperCore is halted for an upgrade".to_owned(),
+        State::Other(2) => "2: the data stopped arriving".to_owned(),
         State::Other(code) => format!("{code}: a state not seen before"),
     };
     println!("  state             {state}");
@@ -71,7 +72,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     section("5. Which of the 256 read addresses answer: 0x...0800 to 0x...08ff");
     println!("All are called in one eth_call, with one zero word. Expected: most of 0x...0800 to");
     println!("0x...0814 answer. Those that need two arguments, such as 0x...0800, refuse one word");
-    println!("and fail with 0 bytes.");
+    println!("and fail with 0 bytes. One call makes 32 reads at most, so most of the others fail,");
+    println!("the reads at 0x...08ef and above included.");
     let mut off = 0;
     for one in client.read(&el1read::scan(&[0; 32])).await? {
         match (one.success, one.unavailable()) {
@@ -81,7 +83,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             (false, None) => println!("  {}  another failure, {} bytes", one.address, one.size),
         }
     }
-    println!("  {off} addresses are off: EL1ReadUnavailable(2)");
+    println!("  {off} addresses did not answer: EL1ReadUnavailable(2)");
     Ok(())
 }
 
