@@ -2,6 +2,17 @@
 
 All notable changes to df-elysium-core.
 
+## 1.4.0-beta
+
+EL1Read's HyperCore reads, which answer on testnet since 2026-12-24. Kinetiq has not published the interface, so it may change: hence a beta. Every 1.3 function and type keeps its signature.
+
+- `el1read::mark_px`, `oracle_px`, `spot_px`, `bbo`, `position`, `position2`, `spot_balance`, `withdrawable`, `account_margin_summary`, `core_user_exists` and the rest of `0x800`-`0x814`. The addresses, arguments and answers are HyperEVM's: 20 of the 21 gave the same answer on both testnets. `borrow_lend_user_state` refused every input tried, on both.
+- `el1read::access_list`, `Client::prepare_with` and `Client::prepare_reading`: a transaction must declare the reads it makes in its access list, or Elysium reverts it with "undeclared precompile read". `rpc::nitro::create_access_list` and `estimate_gas_with` are the calls behind them.
+- `Status::is_fresh(max_age_ms)`. When HyperCore data stops arriving, the reads and `height()` keep answering with the last data and no error, so check it first.
+- Reads answer for recent blocks only; others revert with `EL1ReadUnavailable(2)`.
+- Fixed: `el1read::status()` failed when the second word was more than 1, as it was in the testnet stall of 2026-12-24. `Status::halted` is now true for any value but zero, and `el1read::status_words` gives the numbers.
+- The `el1read_reads` example. Live tests hold each read against HyperEVM testnet, and a send test reads from a contract in a transaction.
+
 ## 1.3.0
 
 EL1Read's HyperCore height, and a scan of its addresses. Every 1.2 function and type keeps its signature.
