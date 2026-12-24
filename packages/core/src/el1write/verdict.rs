@@ -1,8 +1,7 @@
 //! What a callback says happened on HyperCore: one status for an action, or one for each element of a
 //! batch.
 //!
-//! A receiver has to check the agent's signature before it believes any of this, which this crate does
-//! not do ([the module's docs](super)).
+//! A receiver has to check who signed before it believes any of this: [`Answer`](super::Answer).
 
 use crate::client::Method;
 

@@ -1,5 +1,12 @@
 //! The address of the agent that signs for an emitter: what the HyperCore account has to approve.
 //!
+//! **The way that works for every account** is to ask: a contract's intent that requests a verdict is
+//! answered even before the account approved anything, and the agent signs the answer. On testnet it
+//! came within 2 to 10 s, and [`Answer::signer`](super::Answer::signer) is the address. A plain
+//! wallet's intent is taken too, but no answer to one was seen.
+//!
+//! The rest of this module works it out ahead, for the accounts whose shard has a public parent key.
+//!
 //! **Observed, not published.** Kinetiq's docs say the address is derived from the network's keys, the
 //! chain, the emitter, the linked account and the agent's number, and that a CoreAccount works it out
 //! itself. This is how the CoreAccount code on HyperEVM testnet does it
@@ -10,9 +17,10 @@
 //!
 //! - A HyperCore account belongs to one of [`SHARDS`] shards, by its address ([`shard`]). The emitter
 //!   plays no part in that.
-//! - Each shard has a parent key of the service ([`parent_key`]).
+//! - Each shard has a parent key of the service ([`parent_key`]). Only two of the 32 are public. The
+//!   others cannot be worked out from signatures, since the hash contains the parent key itself.
 //! - The agent's public key is the parent's plus a hash of the shard, the emitter, the account and the
-//!   agent's number ([`agent`]). Only the service holds the private key.
+//!   agent's number ([`agent()`]). Only the service holds the private key.
 
 use df_hyperliquid_core::client::evm::abi::AbiError;
 
@@ -25,7 +33,7 @@ use crate::{B256, U256};
 /// How many shards there are.
 pub const SHARDS: u16 = 32;
 
-/// The parent key of each shard whose key is known, compressed, for testnet's epoch 0. To add one, add
+/// The parent key of each shard whose key is public, compressed, for testnet's epoch 0. To add one, add
 /// its row, by shard.
 ///
 /// Read from [`account_state`] of accounts on HyperEVM testnet: shard 7 from
@@ -81,8 +89,8 @@ impl ParentKey {
     }
 }
 
-/// A shard's parent key on testnet, `None` when it is not known here. [`account_state`] of any
-/// CoreAccount of the shard has it.
+/// A shard's parent key on testnet, `None` when it is not known. [`account_state`] of any CoreAccount
+/// of the shard has it.
 #[must_use]
 pub fn parent_key(shard: u16) -> Option<ParentKey> {
     let (_, key) = PARENT_KEYS.iter().find(|(known, _)| *known == shard)?;
@@ -149,11 +157,19 @@ pub fn agent_on_chain(core_account: Address, r: u32) -> Read<Address> {
 }
 
 /// The agent's address for `emitter` trading for `core_account` with agent number `r`, on Elysium
-/// testnet. `parent` is the parent key of the account's shard: `parent_key(shard(core_account))`.
-/// `None` when `parent` is not a point of the curve.
+/// testnet. `None` when the parent key of the account's shard is not known: ask instead, as the
+/// module's docs say.
 #[cfg(feature = "sign")]
 #[must_use]
-pub fn agent(parent: &ParentKey, emitter: Address, core_account: Address, r: u32) -> Option<Address> {
+pub fn agent(emitter: Address, core_account: Address, r: u32) -> Option<Address> {
+    agent_from(&parent_key(shard(core_account))?, emitter, core_account, r)
+}
+
+/// The same from a parent key read elsewhere, such as [`AccountState::parent`]. `None` when it is not a
+/// point of the curve. A key of another shard gives an address nobody signs with.
+#[cfg(feature = "sign")]
+#[must_use]
+pub fn agent_from(parent: &ParentKey, emitter: Address, core_account: Address, r: u32) -> Option<Address> {
     super::derive::agent(parent, emitter, core_account, r)
 }
 

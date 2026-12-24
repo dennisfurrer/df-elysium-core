@@ -206,11 +206,11 @@ async fn an_account_s_agent_is_the_one_we_derive() {
         let state = agent::account_state(account).on(&hyperevm, BlockTag::Latest).await.unwrap();
         assert_eq!((state.shard, state.epoch, state.model), (agent::shard(account), 0, 0), "{state:?}");
         assert_eq!(agent::parent_key(state.shard), Some(state.parent), "the table is out of date");
-        let ours = agent::agent(&state.parent, state.emitter, account, state.highest_r).unwrap();
+        let ours = agent::agent(state.emitter, account, state.highest_r).unwrap();
         assert_eq!(ours, state.last_agent);
         assert!(agents(account).await.contains(&ours), "HyperCore does not list {ours}");
         let next = state.highest_r + 1;
         let theirs = agent::agent_on_chain(account, next).on(&hyperevm, BlockTag::Latest).await.unwrap();
-        assert_eq!(agent::agent(&state.parent, state.emitter, account, next), Some(theirs), "one not made yet");
+        assert_eq!(agent::agent(state.emitter, account, next), Some(theirs), "one not made yet");
     }
 }

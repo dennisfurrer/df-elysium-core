@@ -10,18 +10,21 @@
 //!    answers an intent id and logs an [`Intent`]. The call succeeding says nothing about HyperCore:
 //!    the action is signed and sent afterwards.
 //! 3. **Find out.** Read the order back with [`order_by_cloid`](crate::el1read::order_by_cloid), its
-//!    client id from [`cloid_for`]; or ask for a callback ([`Options`]), which comes as a [`Verdict`]
-//!    and, for an order that rests, as [`FillReport`]s.
+//!    client id from [`cloid_for`]; or ask for a callback ([`Options`]), which comes as an [`Answer`]
+//!    and, for an order that rests, as [`FillReport`]s. Anyone can call a receiver, so it has to check
+//!    who signed: [`Answer::signer`].
 //!
 //! No answer is not a refusal: an order can still arrive. Placing it again can trade twice.
 //!
-//! **Not covered: checking a callback's signature.** Anyone can call a receiver, so a contract must
-//! check that the agent signed what it is told. What the agent signs over is only in Kinetiq's private
-//! library, `elysium-lib`; its `VerdictLib` does the check. Nothing here verifies one: [`Verdict`] and
-//! [`FillReport`] only read what a callback says.
+//! Two things here are observed on testnet and not in Kinetiq's docs, so they can change without
+//! notice: how an agent's address is made ([`agent`]) and what an agent signs in a callback
+//! ([`Answer`], [`BatchAnswer`]). Kinetiq's own code for both is in its private library, `elysium-lib`.
+//! What a fill report is signed over is not known here: nothing in this crate can tell a real one from
+//! a made up one.
 
 mod action;
 pub mod agent;
+mod answer;
 #[cfg(feature = "sign")]
 mod derive;
 mod errors;
@@ -33,6 +36,7 @@ mod registry;
 mod verdict;
 
 pub use action::{Action, BadAction, MAX_BATCH, Modify, Order, action_id};
+pub use answer::{Answer, BatchAnswer, Element, VERDICT_DISPATCHER, dispatched};
 pub use df_hyperliquid_core::client::evm::corewriter::{Abstraction, BorrowLendOp, ORDER_DECIMALS, OutcomeOp, Tif};
 pub use errors::{ERRORS, LaneError, lane_error};
 pub use fill::{FillReport, REPORT_LENGTH};

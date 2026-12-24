@@ -90,6 +90,12 @@ pub(crate) fn el1_logs(nth: usize) -> Vec<Log> {
     serde_json::from_value(file["receipts"][nth]["logs"].clone()).unwrap()
 }
 
+/// The recorded callback transactions: their inputs.
+pub(crate) fn el1_callbacks() -> Vec<Vec<u8>> {
+    let file: Value = serde_json::from_str(EL1).unwrap();
+    file["callbacks"].as_array().unwrap().iter().map(|call| bytes(&call["input"])).collect()
+}
+
 /// What `read` makes of the recording `name`, once it is shown to be the same call.
 pub(crate) fn recorded<T>(read: &Read<T>, part: &str, name: &str) -> T {
     let entry = el1(part, name);

@@ -36,7 +36,7 @@ pub const HIGHEST_R_ADVANCED: Event =
 pub struct Link {
     /// Which generation of the service's keys. `0` on testnet.
     pub epoch: u32,
-    /// The agent's number, `r` in [`agent`](super::agent). It only goes up, and changing the account
+    /// The agent's number, `r` in [`agent`](super::agent::agent). It only goes up, and changing the account
     /// takes a higher one.
     pub highest_r: u32,
     pub core_account: Address,

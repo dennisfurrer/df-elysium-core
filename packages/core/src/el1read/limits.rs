@@ -8,8 +8,8 @@ use crate::utils::Address;
 
 use super::{HEIGHT, access_list, is_read_address};
 
-/// The most different reads one transaction declares. One `eth_call` makes no more than this many
-/// either, declared or not; the rest fail with `EL1ReadUnavailable(2)`.
+/// The most different reads one transaction declares. One `eth_call` was seen to make no more than
+/// this many either; the rest fail with `EL1ReadUnavailable(2)`.
 pub const MAX_READS: usize = 32;
 /// The most of them that are [`Tier::Heavy`].
 pub const MAX_HEAVY_READS: usize = 8;

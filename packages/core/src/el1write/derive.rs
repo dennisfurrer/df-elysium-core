@@ -1,4 +1,4 @@
-//! The arithmetic of [`agent`](super::agent::agent).
+//! The arithmetic of [`agent_from`](super::agent::agent_from).
 
 use crate::U256;
 use crate::account::{Signature, recover};

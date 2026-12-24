@@ -196,8 +196,9 @@ const SCAN_GAS: u64 = 45_000_000;
 /// answers in order. The call runs as init code that is never deployed, so nothing is sent. Each
 /// address gets 100,000 gas: one that needs more shows as failed. An address may also fail because
 /// `calldata` is not what it expects; [`Scanned::unavailable`] tells the ones that did not answer.
-/// Since one call makes at most [`MAX_READS`] reads, the addresses after the 32nd that answers fail
-/// too: this finds the first reads, not all of them.
+/// One call makes at most [`MAX_READS`] reads, so an address that fails can still have a read: those at
+/// `0x8ef` and above did not answer a scan on 2026-12-24. An address without a read answers 0 bytes,
+/// or fails as the others.
 ///
 /// Before the fork, and on mainnet, the addresses have no code: every call succeeds with 0 bytes.
 #[must_use]

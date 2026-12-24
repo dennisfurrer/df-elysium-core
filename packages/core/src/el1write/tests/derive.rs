@@ -1,7 +1,7 @@
 //! The derivation against the agents three CoreAccounts of HyperEVM testnet approved, and against the
 //! same code run locally with an emitter and an account that differ.
 
-use crate::el1write::agent::{agent_on_chain, parent_key};
+use crate::el1write::agent::{agent as known_agent, agent_on_chain, parent_key};
 use crate::test_support::{address, recorded};
 
 use super::*;
@@ -17,8 +17,7 @@ fn it_gives_the_agents_hypercore_lists() {
     ];
     for (account, r, want, name) in known {
         let account = address(account);
-        let parent = parent_key(shard(account)).unwrap();
-        assert_eq!(agent(&parent, account, account, r), Some(address(want)), "{name}");
+        assert_eq!(known_agent(account, account, r), Some(address(want)), "{name}");
         assert_eq!(recorded(&agent_on_chain(account, r), "accounts", name), address(want), "its own code");
     }
 }
@@ -79,4 +78,13 @@ fn what_is_not_a_point_has_no_agent() {
     let mut five = [0; 32];
     five[31] = 5;
     assert_eq!(agent(&ParentKey { x: five, odd: false }, emitter, account, 1), None, "no point has x = 5");
+}
+
+#[test]
+fn a_shard_without_a_public_key_has_no_answer() {
+    let account = address("0x582528641b1eb420c57a335a747b374cd36d885d");
+    assert_eq!((shard(account), parent_key(11)), (11, None));
+    assert_eq!(known_agent(account, account, 0), None, "not known, not a guess");
+    let emitter = address("0x33d185c9389587bd23a44d13e1f58270a4fff8f1");
+    assert_eq!(known_agent(emitter, account, 0), None, "the emitter's shard does not count");
 }
