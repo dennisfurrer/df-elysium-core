@@ -1,31 +1,83 @@
-//! EL1Read, Elysium's HyperCore read precompile, as installed on Elysium testnet. Kinetiq has not
-//! published its interface yet; everything here was read from the chain.
+//! EL1Read, Elysium's HyperCore reads. **Testnet only**: on 2026-12-24 mainnet had no code at any of
+//! its addresses. Kinetiq's docs: <https://elysium.kinetiq.xyz/docs/el1read>.
 //!
-//! - A fork at testnet block [`TESTNET_FIRST_BLOCK`] (2026-12-17 16:00:00 UTC) put precompile code
-//!   at `0x...0800` to `0x...08ff` ([`FIRST`] to [`LAST`]) and at `0x...0e15` ([`STATUS`]). ArbOS
-//!   stayed at version 61.
-//! - `0x809` ([`HEIGHT`]) answers with the HyperCore block height, whatever the calldata
-//!   ([`height`]).
-//! - `0x800` to `0x814` answer HyperCore reads, with HyperEVM's addresses, arguments and answers:
-//!   positions, balances, margin, prices, best bid and offer ([`mark_px`], [`position`] and the
-//!   others in this module). First seen answering on 2026-12-24; until then they reverted with
-//!   `EL1ReadUnavailable(uint8)` ([`unavailable`]), as they still do for a block that is not
-//!   recent. [`scan`] calls all 256 addresses in one `eth_call` and tells which ones answer.
-//! - A transaction must declare the reads it makes in its access list ([`access_list`]); an
-//!   `eth_call` need not.
-//! - Each sequenced block records the HyperCore block it is pinned to: ArbOS's `startBlock`
-//!   transaction carries a short [`Header`] after its arguments, usually a [`Stamp`] with the
-//!   HyperCore height and time ([`header`]).
-//! - `status()` at `0xe15` reports how fresh that HyperCore data is ([`status`]).
+//! - `0x800` to `0x814`, HyperEVM's reads, at its addresses and with its arguments and answers:
+//!   positions, balances, margin, prices, best bid and offer ([`mark_px`], [`position2`] and others).
+//! - `0x8ef` to `0x8ff`, the reads Elysium adds: order books ([`l2_book`]), orders
+//!   ([`order_by_cloid`], [`open_orders`]) and how they changed ([`user_order_statuses`]), fills
+//!   ([`user_fills`]), funding ([`funding_rate`]) and prices at each of the latest 100 heights
+//!   ([`price_range`], [`mark_px_at`]).
+//! - `0xe15` ([`STATUS`]): how fresh the data is ([`health()`], [`require_live`]), which HyperCore
+//!   block an Elysium block is pinned to ([`core_block`]), Elysium's time in milliseconds
+//!   ([`block_time_ms`]) and what a read costs ([`read_cost`]).
 //!
-//! The names of the status fields and states describe what they were seen to do on testnet; they
-//! may change when Kinetiq publishes the interface.
+//! The sequencer attests to this data. Elysium proves what a contract did with it, not that it is
+//! what HyperCore holds.
+//!
+//! - **An answer does not say how old it is.** When HyperCore data stops arriving, reads keep
+//!   answering with the last data. Check [`Health::is_live`] first, or call [`require_live`] in a
+//!   contract.
+//! - **A transaction must declare the reads it makes** in its access list ([`access_list`]), at most
+//!   [`MAX_READS`] of them ([`check_reads`]). An `eth_call` need not.
+//! - **Read at the latest block.** More than four blocks back, everything but [`height`] and `0xe15`
+//!   answers `EL1ReadUnavailable(2)` ([`refusal()`]).
+//! - Fills and orders can be up to 100 HyperCore blocks behind the prices of the same block. Their
+//!   answers carry the height they are current to.
+//!
+//! From the chain, not from Kinetiq's docs: the precompiles came with a fork at testnet block
+//! [`TESTNET_FIRST_BLOCK`] (2026-12-17 16:00:00 UTC), ArbOS staying at version 61, and answer since
+//! 2026-12-24. Each sequenced block records the HyperCore block it is pinned to: ArbOS's `startBlock`
+//! transaction carries a short [`Header`] after its arguments, usually a [`Stamp`] ([`header`]).
 
 mod access;
+mod anchor;
+mod assets;
+mod books;
+mod clock;
+mod fills;
+mod funding;
+mod health;
+mod history;
+mod limits;
+mod orders;
 mod reads;
+mod refusal;
+mod statuses;
+mod words;
 
 pub use access::{ACCESS, access_list};
+pub use anchor::Anchor;
+pub use assets::{Asset, AssetKind, DEX_SPAN, OutcomeSide, perp_asset, perp_index};
+pub use books::{BookInfo, L2_BOOK, L2_BOOK_INFO, LEVELS_PER_PAGE, Level, Side, l2_book, l2_book_info};
+pub use clock::{
+    BLOCK_TIME_MS, CORE_BLOCK, CORE_BLOCK_AT, Live, PIN_LIMITS_SET, PINS, READ_COST, READ_GAS_SET, REQUIRE_LIVE, RESET,
+    ReadCost, STATUS_LAG_SET, Snapshot, block_time_ms, core_block, core_block_at, read_cost, require_live,
+};
+pub use fills::{
+    FILLS_ANCHOR, Fill, FillsInfo, ITEMS_PER_PAGE, USER_FILLS, USER_FILLS_INFO, USER_TWAP_SLICE_FILLS, fills_anchor,
+    user_fills, user_fills_info, user_twap_slice_fills,
+};
+pub use funding::{
+    FUNDING_ANCHOR, FUNDING_DECIMALS, FUNDING_HISTORY, FUNDING_INFO, FUNDING_RATE, Funding, FundingInfo,
+    funding_anchor, funding_history, funding_info, funding_rate,
+};
+pub use health::{Condition, Health, Reason, health};
+pub use history::{
+    AT, BBO_RANGE, BboPoint, DISPATCHER, HEIGHTS, PRICE_RANGE, Point, PriceKind, bbo_at, bbo_range, mark_px_at,
+    oracle_px_at, price_range, spot_px_at,
+};
+pub use limits::{MAX_ANSWER, MAX_CALLDATA, MAX_HEAVY_READS, MAX_READS, MAX_SLOTS, Tier, TooMuch, check_reads, tier};
+pub use orders::{
+    MAX_OPEN_ORDERS, MAX_USER_OPEN_ORDERS, OPEN_ORDERS, ORDER_BY_CLOID, OpenOrder, OpenOrders, Order, OrderReport,
+    OrderState, USER_OPEN_ORDERS, UserOpenOrders, open_orders, order_by_cloid, user_open_orders,
+};
 pub use reads::*;
+pub use refusal::{Refusal, refusal};
+pub use statuses::{
+    ORDER_STATUS_BY_CLOID, ORDER_STATUS_BY_OID, ORDER_STATUSES_ANCHOR, OrderStatus, USER_ORDER_STATUSES,
+    USER_ORDER_STATUSES_INFO, Window, order_status_by_cloid, order_status_by_oid, order_statuses_anchor,
+    user_order_statuses, user_order_statuses_info,
+};
 
 use df_hyperliquid_core::client::evm::abi::AbiError;
 
@@ -51,7 +103,7 @@ pub const FIRST: Address = at(0x08, 0x00);
 pub const LAST: Address = at(0x08, 0xff);
 /// The read address that answers with the HyperCore block height.
 pub const HEIGHT: Address = at(0x08, 0x09);
-/// The precompile whose `status()` reports how fresh the HyperCore data is.
+/// The precompile with `status()`, the pins, Elysium's clock and the price of a read.
 pub const STATUS: Address = at(0x0e, 0x15);
 
 /// The first Elysium testnet block with EL1Read's precompiles.
@@ -66,13 +118,12 @@ pub fn is_read_address(address: Address) -> bool {
     bytes[..18].iter().all(|byte| *byte == 0) && bytes[18] == 0x08
 }
 
-/// The revert of a read while reads are unavailable: `EL1ReadUnavailable(uint8 reason)`. The name
-/// is the node's own: it decodes the revert in its error message.
+/// The revert of a read that cannot be answered in this block: `EL1ReadUnavailable(uint8 reason)`.
 pub const UNAVAILABLE: [u8; 4] = [0xf8, 0x79, 0xcf, 0x5f];
 
-/// The reason in an `EL1ReadUnavailable` revert's data, if `data` is one. Seen on testnet: `1` in
-/// the fork's first block, before any HyperCore data had arrived; `2` while the reads were off, and
-/// since then for a block that is not recent.
+/// The reason in an `EL1ReadUnavailable` revert's data, if `data` is one: 1 when nothing is pinned, 2
+/// when the read cannot be answered in this block, such as an old one, 3 when the calldata is longer
+/// than [`MAX_CALLDATA`]. [`Refusal`] reads the other reverts too.
 #[must_use]
 pub fn unavailable_reason(data: &[u8]) -> Option<u8> {
     match data {
@@ -144,7 +195,9 @@ const SCAN_GAS: u64 = 45_000_000;
 /// Calls all 256 read addresses with the same `calldata`, in one `eth_call`, and gives their
 /// answers in order. The call runs as init code that is never deployed, so nothing is sent. Each
 /// address gets 100,000 gas: one that needs more shows as failed. An address may also fail because
-/// `calldata` is not what it expects; [`Scanned::unavailable`] tells the ones that are off.
+/// `calldata` is not what it expects; [`Scanned::unavailable`] tells the ones that did not answer.
+/// Since one call makes at most [`MAX_READS`] reads, the addresses after the 32nd that answers fail
+/// too: this finds the first reads, not all of them.
 ///
 /// Before the fork, and on mainnet, the addresses have no code: every call succeeds with 0 bytes.
 #[must_use]
@@ -209,14 +262,14 @@ pub const STATUS_METHOD: Method = Method::new(
     "uint256 state, uint256 halted, uint256 changedAt, uint256 height, uint256 timeMs, uint256 blocksSinceUpdate, uint256 ageMs, uint256 last",
 );
 
-/// How fresh the HyperCore data is, as `status()` reported it at a block.
+/// How fresh the HyperCore data is, as `status()` reported it at a block. The names are this crate's,
+/// from before Kinetiq published the interface; [`Health`] has the published ones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Status {
     pub state: State,
-    /// Whether the second word is not zero: the data had stopped arriving. On testnet it was `1` in
-    /// state 3, and `2` and `3` in state 2. [`status_words`] gives the number.
+    /// Whether an outage is reported: the published `reason` is not zero ([`Health::reason`]).
     pub halted: bool,
-    /// Unix seconds: when the state last went to 2 or 3, moved between them, or came back.
+    /// `since`: unix seconds, when the reason last changed.
     pub changed_at: u64,
     /// The HyperCore block of the newest stamp.
     pub height: u64,
@@ -227,7 +280,7 @@ pub struct Status {
     /// This block's time minus the HyperCore block's time, in milliseconds: about 200 to 400
     /// while the data flows.
     pub age_ms: u64,
-    /// The last word, `0` at every block read so far.
+    /// The published `epoch`, `0` at every block read so far.
     pub last: U256,
 }
 
@@ -240,18 +293,16 @@ impl Status {
     }
 }
 
-/// The state `status()` reports. Thresholds as seen on testnet on 2026-12-18. State 2 was seen
-/// during the stall of 2026-12-24, with data from about 90 s to an hour old; it reads as
-/// `Other(2)`.
+/// The state `status()` reports, under this crate's older names; [`Condition`] has the published ones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum State {
     /// 0: the data is current.
     Fresh,
-    /// 1: the data is more than about 2 s old, or no stamp has arrived yet.
+    /// 1: the data is older than the chain's limit, 2 s by default, or no stamp has arrived yet.
     Lagging,
-    /// 3: the data is more than about 40 s old and the sequencer has stopped stamping blocks.
+    /// 3, published as `HALTED`: HyperCore is halted for an upgrade.
     Stale,
-    /// Any other value, such as 2.
+    /// Any other value, such as 2, published as `DOWN`.
     Other(u64),
 }
 

@@ -108,6 +108,22 @@ impl<'a> Fields<'a> {
         self.take(Token::as_u64)
     }
 
+    pub(crate) fn u128(&mut self) -> Result<u128, AbiError> {
+        self.take(Token::as_u128)
+    }
+
+    pub(crate) fn i64(&mut self) -> Result<i64, AbiError> {
+        self.take(Token::as_i64)
+    }
+
+    pub(crate) fn i128(&mut self) -> Result<i128, AbiError> {
+        self.take(Token::as_i128)
+    }
+
+    pub(crate) fn u32(&mut self) -> Result<u32, AbiError> {
+        self.take(Token::as_u32)
+    }
+
     pub(crate) fn u16(&mut self) -> Result<u16, AbiError> {
         self.take(Token::as_u16)
     }
@@ -128,12 +144,34 @@ impl<'a> Fields<'a> {
         self.take(|token| <[u8; 32]>::try_from(token.as_bytes()?).ok().map(B256))
     }
 
+    /// Text left-aligned in a `bytes32`, the zeros after it dropped.
+    pub(crate) fn text(&mut self) -> Result<String, AbiError> {
+        let word = self.word()?;
+        let end = word.0.iter().rposition(|byte| *byte != 0).map_or(0, |last| last + 1);
+        String::from_utf8(word.0[..end].to_vec()).map_err(|_| AbiError::Type(format!("{}: not text", self.name)))
+    }
+
     pub(crate) fn bytes(&mut self) -> Result<Vec<u8>, AbiError> {
         self.take(|token| token.as_bytes().map(<[u8]>::to_vec))
     }
 
     pub(crate) fn items(&mut self) -> Result<&'a [Token], AbiError> {
         self.take(Token::as_items)
+    }
+
+    /// A list of structs, each read by `read`.
+    pub(crate) fn structs<T>(
+        &mut self,
+        read: impl Fn(&mut Fields<'_>) -> Result<T, AbiError>,
+    ) -> Result<Vec<T>, AbiError> {
+        let name = self.name;
+        self.items()?.iter().map(|item| read(&mut Fields::tuple(name, std::slice::from_ref(item))?)).collect()
+    }
+
+    /// The fields of a struct among the others.
+    pub(crate) fn inner(&mut self) -> Result<Fields<'a>, AbiError> {
+        let name = self.name;
+        Ok(Fields { name, items: self.items()?.iter() })
     }
 
     pub(crate) fn addresses(&mut self) -> Result<Vec<Address>, AbiError> {

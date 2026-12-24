@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::future::Future;
+use std::time::Duration;
 
 use df_elysium_core::client::native::Native;
 use df_elysium_core::client::{Http, Request, Response, Rpc, TransportError};
@@ -40,6 +41,27 @@ pub fn reader() -> Client<Tap> {
 /// HyperEVM testnet, Elysium's parent, through a [`Tap`].
 pub fn parent() -> Rpc<Tap> {
     Rpc::new(tap(), Network::Testnet.hyperliquid().evm_rpc_url())
+}
+
+/// Runs `ask` again, a little later each time, while the public node says it was asked too often.
+pub async fn patiently<T, E: std::fmt::Display, F: Future<Output = Result<T, E>>>(
+    mut ask: impl FnMut() -> F,
+) -> Result<T, E> {
+    let mut wait = Duration::from_millis(400);
+    loop {
+        match ask().await {
+            Err(error) if wait < Duration::from_secs(8) && too_often(&error.to_string()) => {
+                tokio::time::sleep(wait).await;
+                wait *= 2;
+            }
+            other => return other,
+        }
+    }
+}
+
+fn too_often(error: &str) -> bool {
+    let error = error.to_lowercase();
+    ["429", "rate limit", "-32017", "too many requests"].iter().any(|sign| error.contains(sign))
 }
 
 /// The last answer the wire got, as JSON.

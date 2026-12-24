@@ -11,7 +11,7 @@ use std::{
 
 use serde_json::Value;
 
-use crate::client::{Http, Log, Request, Response, TransportError};
+use crate::client::{Http, Log, Read, Request, Response, TransportError};
 use crate::utils::{Address, hex};
 
 /// Runs a future to its end on this thread. The fakes here never wait, so each future is ready
@@ -74,6 +74,38 @@ pub(crate) fn status(status: u16, text: &str) -> Result<Response, TransportError
 const ELYSIUM: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/vectors/elysium_testnet.json"));
 const HYPEREVM: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/vectors/hyperevm_testnet.json"));
 const ARBITRUM_SDK: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/vectors/arbitrum_sdk.json"));
+
+const EL1: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/vectors/el1_testnet.json"));
+
+/// One recorded call of EL1Read (`reads`), EL1Write (`writes`) or a CoreAccount (`accounts`).
+pub(crate) fn el1(part: &str, name: &str) -> Value {
+    let file: Value = serde_json::from_str(EL1).unwrap();
+    let found = file[part].as_array().unwrap().iter().find(|call| call["name"] == name);
+    found.unwrap_or_else(|| panic!("no {part} {name}")).clone()
+}
+
+/// What `read` makes of the recording `name`, once it is shown to be the same call.
+pub(crate) fn recorded<T>(read: &Read<T>, part: &str, name: &str) -> T {
+    let entry = el1(part, name);
+    assert_eq!(read.call.to, Some(address(text(&entry["to"]))), "{name}");
+    assert_eq!(hex::encode_prefixed(&read.call.data), text(&entry["data"]), "{name}");
+    read.decode(&bytes(&entry["answer"])).unwrap()
+}
+
+/// What cast read in the recording `name`, as its list of values.
+pub(crate) fn by_cast(part: &str, name: &str) -> Vec<Value> {
+    el1(part, name)["decoded"].as_array().unwrap().clone()
+}
+
+/// A number as cast writes it: a JSON number, or text when it is large.
+pub(crate) fn number(value: &Value) -> i128 {
+    value.as_i64().map(i128::from).unwrap_or_else(|| text(value).parse().unwrap())
+}
+
+/// The numbers of a list, in order.
+pub(crate) fn numbers(value: &Value) -> Vec<i128> {
+    value.as_array().unwrap().iter().map(number).collect()
+}
 
 /// Elysium testnet's answers, verbatim.
 pub(crate) fn elysium() -> Value {

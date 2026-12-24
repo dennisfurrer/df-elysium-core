@@ -1,19 +1,12 @@
-//! HyperCore reads at `0x800` to `0x814`, answered on Elysium testnet since 2026-12-24.
+//! HyperEVM's HyperCore reads at `0x800` to `0x814`, answered on Elysium testnet since 2026-12-24.
 //!
-//! Kinetiq has not published this interface. Addresses, arguments and answers are those of
-//! HyperEVM's read precompiles (`L1Read.sol`), found by making the same calls on both chains: 20 of
-//! the 21 gave the same answer. The other, [`borrow_lend_user_state`], refused every input tried,
-//! on both chains.
+//! Addresses, arguments and answers are those of HyperEVM's read precompiles (`L1Read.sol`). Making
+//! the same calls on both chains gave the same answers for 20 of the 21. The other,
+//! [`borrow_lend_user_state`], refused every input tried, on both chains.
 //!
-//! - **An answer does not say how old it is.** When HyperCore data stops arriving, the reads keep
-//!   answering with the last data and no error. Read [`status`](super::status) too and check
-//!   [`Status::is_fresh`](super::Status::is_fresh).
-//! - **Read at the latest block.** For older blocks nodes answer `EL1ReadUnavailable(2)`
-//!   ([`unavailable`](super::unavailable)), so an answer cannot be read again later.
-//! - An input HyperCore refuses, such as an unknown asset, reverts with no data.
-//!
-//! Numbers are HyperCore's integers, unscaled: [`perp_price`] and [`spot_price`] scale prices, and
-//! USDC amounts have 6 decimals.
+//! An input HyperCore refuses, such as an unknown asset, reverts with no data and uses all the gas it
+//! was given. Numbers are HyperCore's integers, unscaled: [`perp_price`] and [`spot_price`] scale
+//! prices, and USDC amounts have 6 decimals.
 
 use df_hyperliquid_core::client::evm::abi::AbiError;
 use df_hyperliquid_core::client::evm::precompiles as hyperevm;
@@ -114,7 +107,7 @@ pub fn token_supply(token: u32) -> Read<TokenSupply> {
     on_elysium(&hyperevm::token_supply(token), |answer| hyperevm::token_supply(0).decode(answer))
 }
 
-/// `0x80e`: the best bid and offer. `asset` is a perp's index, or 10,000 plus a spot pair's.
+/// `0x80e`: the best bid and offer. `asset` is a unified asset id ([`perp_asset`](super::perp_asset)).
 #[must_use]
 pub fn bbo(asset: u32) -> Read<Bbo> {
     on_elysium(&hyperevm::bbo(asset), |answer| hyperevm::bbo(0).decode(answer))
