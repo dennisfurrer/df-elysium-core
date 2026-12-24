@@ -2,9 +2,32 @@
 
 All notable changes to df-elysium-core.
 
+## 1.5.0-beta
+
+The rest of EL1Read, whose interface Kinetiq has published, and EL1Write, HyperCore orders from an Elysium contract. Both are on testnet only; EL1Write is an alpha there. Every 1.4 function and type keeps its signature.
+
+- `el1read`, the reads Elysium adds at `0x8ef`-`0x8ff`:
+  - `l2_book` and `l2_book_info`;
+  - `order_by_cloid`, `open_orders` and `user_open_orders`, `user_order_statuses` with its window and anchor, `order_status_by_oid` and `order_status_by_cloid`;
+  - `user_fills`, `user_twap_slice_fills`, `user_fills_info` and `fills_anchor`;
+  - `funding_rate`, `funding_info`, `funding_history` and `funding_anchor`;
+  - `price_range` and `bbo_range`, and `mark_px_at`, `oracle_px_at`, `spot_px_at` and `bbo_at` for one of the latest 100 HyperCore heights.
+- `el1read` at `0xe15`: `health()` with the published names (`status`, `reason`, `since`, `core_height`, `epoch`), `require_live`, `core_block`, `core_block_at`, `block_time_ms` and `read_cost`. `status()` stays as it was: its `halted` is `reason` not being zero, its `last` is `epoch`.
+- `el1read::refusal` says why EL1Read refused a read. `check_reads` checks a set of reads against what one transaction can declare: 32 reads, 8 of them heavy, 256 storage keys. `tier` says which are heavy.
+- `el1read::perp_asset` and `perp_index` go between a perp's index and its unified asset id.
+- `el1write`:
+  - `Action` and `Order` with the payloads of all 25 action ids, batches of 1 to 39 included. The live lane takes every one. The fields of `AgentSendAsset` and `RequestEvmContract` are not in Kinetiq's docs and were not tried on HyperCore.
+  - `emit_intent`, with confirmations or `Options`, on either `Lane`; `next_intent_id`, submitters and callback balances.
+  - The registry: `link_of`, `set_link`, `advance_highest_r`, the lanes and what callbacks cost.
+  - `intents` from a receipt's logs, `cloid_for` and `batch_cloid`, `FillReport`, and `lane_error`.
+- `el1write::agent` and `el1write::Answer`, **observed on testnet and not in Kinetiq's docs**, so they can change without notice:
+  - `agent::agent` works out the address a HyperCore account has to approve, for the 2 of 32 shards whose parent key is public, and answers `None` for the others.
+  - `Answer::signer` and `BatchAnswer::signer` say who signed a callback. An unapproved agent signs too, so a contract can ask for a verdict to learn its agent, whatever the shard. Checked on five real answers and in the send suite. The batch form was read from contracts' code and has not been checked against a real batch.
+- The `el1write` example. The send suite has a contract that asks for a verdict and reads who signed it. The live suite waits when a public node says it was asked too often.
+
 ## 1.4.0-beta
 
-EL1Read's HyperCore reads, which answer on testnet since 2026-12-24. Kinetiq has not published the interface, so it may change: hence a beta. Every 1.3 function and type keeps its signature.
+EL1Read's HyperCore reads, which answer on testnet since 2026-12-24. Kinetiq had not published the interface, so it could change: hence a beta. Every 1.3 function and type keeps its signature.
 
 - `el1read::mark_px`, `oracle_px`, `spot_px`, `bbo`, `position`, `position2`, `spot_balance`, `withdrawable`, `account_margin_summary`, `core_user_exists` and the rest of `0x800`-`0x814`. The addresses, arguments and answers are HyperEVM's: 20 of the 21 gave the same answer on both testnets. `borrow_lend_user_state` refused every input tried, on both.
 - `el1read::access_list`, `Client::prepare_with` and `Client::prepare_reading`: a transaction must declare the reads it makes in its access list, or Elysium reverts it with "undeclared precompile read". `rpc::nitro::create_access_list` and `estimate_gas_with` are the calls behind them.

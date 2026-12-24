@@ -9,7 +9,7 @@
 
 # df-elysium-core
 
-Rust SDK for [Elysium](https://elysium.kinetiq.xyz), Kinetiq's Arbitrum Orbit chain on HyperEVM: Nitro's JSON-RPC, ArbOS precompiles, EL1Read's HyperCore reads on testnet, gas, HYPE and ERC-20 bridging with HyperEVM, HyperCore deposit wallets, deploys and polling, with exact amounts, signing and native or wasm transports, on df-hyperliquid-core. Mainnet and testnet.
+Rust SDK for [Elysium](https://elysium.kinetiq.xyz), Kinetiq's Arbitrum Orbit chain on HyperEVM: Nitro's JSON-RPC, ArbOS precompiles, HyperCore reads and orders from Elysium on testnet (EL1Read, EL1Write), gas, HYPE and ERC-20 bridging with HyperEVM, HyperCore deposit wallets, deploys and polling, with exact amounts, signing and native or wasm transports, on df-hyperliquid-core. Mainnet and testnet.
 
 ## Install
 
@@ -69,25 +69,54 @@ An Elysium token is paired once, by anyone: `mirror::create_wallet` on Elysium a
 
 ## HyperCore reads on testnet
 
-EL1Read is Elysium's HyperCore read precompile. On testnet it answers at `0x800`-`0x814` since 2026-12-24, with the addresses, arguments and answers of HyperEVM's read precompiles. This needs the beta: `df-elysium-core = "1.4.0-beta"`.
+[EL1Read](https://elysium.kinetiq.xyz/docs/el1read) is Elysium's HyperCore read precompile. It answers on testnet since 2026-12-24 and is not on mainnet. This needs the beta: `df-elysium-core = "1.5.0-beta"`.
 
 ```rust
-use df_elysium_core::el1read;
+use df_elysium_core::el1read::{self, Side};
 
-let status = client.read(&el1read::status()).await?;
-if status.is_fresh(2_000) {
+if client.read(&el1read::health()).await?.is_live(2_000) {
     let mark = client.read(&el1read::mark_px(3)).await?;
+    let bids = client.read(&el1read::l2_book(3, Side::Bids, 0)).await?;
     let margin = client.read(&el1read::account_margin_summary(0, user)).await?;
 }
 ```
 
+| Where | What |
+|---|---|
+| `0x800`-`0x814` | HyperEVM's reads, with its addresses, arguments and answers: prices, positions, balances, margin, metadata |
+| `0x8ef`-`0x8ff` | order books, orders and how they changed, fills, hourly funding, prices at each of the latest 100 heights |
+| `0xe15` | how fresh the data is, which HyperCore block it is from, Elysium's time in milliseconds, what a read costs |
+
 - **Check the age first.** When HyperCore data stops arriving, the reads keep answering with the last data and no error.
-- **Read at the latest block.** Older blocks revert with `EL1ReadUnavailable(2)`.
-- **A transaction must declare its reads** in its access list, or it reverts with "undeclared precompile read". `el1read::access_list` builds the list and `Client::prepare_with` uses it; `Client::prepare_reading` asks the node for it.
+- **Read at the latest block.** Older blocks revert with `EL1ReadUnavailable(2)`; `el1read::refusal` names it.
+- **A transaction must declare its reads** in its access list, 32 at most. `el1read::access_list` builds the list and `Client::prepare_with` uses it; `Client::prepare_reading` asks the node for it.
+
+## HyperCore orders on testnet
+
+With [EL1Write](https://elysium.kinetiq.xyz/docs/el1write) a contract on Elysium places and cancels orders on HyperCore. It is an alpha on testnet and not on mainnet.
+
+```rust
+use df_elysium_core::el1write::{self, Action, Lane, Order, Tif};
+
+let order = Order::new(3, true, "43600".parse()?, "0.0005".parse()?, Tif::Gtc)?;
+let call = el1write::emit_intent(Lane::Canonical, &Action::Place(order).payload()?);
+let receipt = client.send_sync(call, None).await?;
+let intent = &el1write::intents(&receipt.logs)[0];
+// Later: what became of it on HyperCore.
+let known = client.read(&el1read::order_by_cloid(account, 3, intent.cloid())).await?;
+```
+
+1. The caller of the lane links itself to a HyperCore account: `el1write::set_link`.
+2. That account approves the agent that signs for the caller, on HyperCore. The agent can trade and cannot withdraw.
+3. The caller sends actions. The transaction succeeding does not mean that HyperCore took the order, and no answer does not mean that it refused it.
+
+**The agent's address.** `el1write::agent::agent` works it out for accounts in 2 of the 32 shards. For any account, a contract can send an intent that asks for a verdict, before anything is approved: `el1write::Answer::signer` on the answer is the agent. Both were read from testnet, are not in Kinetiq's docs and can change without notice.
 
 ## Not covered yet
 
-Kinetiq has not published EL1Read's interface, so what `el1read` covers was read from testnet and may change. Order book depth and the computed aggregates Kinetiq's docs mention have no known address. EL1Read is not on mainnet yet. The `ElysiumCoreWriter` predeploy is not on either network yet. Blob transactions are not supported on Elysium.
+- What a fill report of EL1Write is signed over is not known, so a real one cannot be told from a made up one. The digest of a batch's answer has not been checked against a real one.
+- The aggregates Kinetiq's docs mention (depth around the mid, flow imbalance, slippage) have no read.
+- Blob transactions are not supported on Elysium.
 
 ## SDK
 
@@ -107,7 +136,8 @@ df-elysium-core
 │   ├── wasm        Stylus: activation, parameters, cache
 │   ├── node        gas split, outbox proofs, batches, confirmations
 │   └── owner       chain owners, fee accounts, scheduled upgrades, and the rest
-├── el1read         HyperCore read precompile on testnet: typed reads, freshness, block stamps, access lists
+├── el1read         HyperCore read on testnet: prices, books, orders, fills, funding, freshness, block stamps, access lists
+├── el1write        HyperCore orders on testnet: actions, lanes, links, agents, intents, answers
 ├── gas             fee caps, estimates split between Elysium and HyperEVM, costs in HYPE
 ├── account         signers, the kept nonce
 ├── transfer        HYPE, ERC-20s, Multicall3, Permit2
@@ -165,6 +195,7 @@ Each runs against Elysium testnet unless it takes `--network mainnet`. `chain`, 
 | `cargo run -p df-elysium-core --example fees` | What a HYPE transfer costs, split between Elysium's execution and HyperEVM's data |
 | `cargo run -p df-elysium-core --example el1read` | EL1Read on testnet: its precompiles, how fresh its HyperCore data is, the HyperCore block each latest block is pinned to, the HyperCore height, and which of the 256 read addresses answer; each section says what to expect |
 | `cargo run -p df-elysium-core --example el1read_reads` | A perp's prices and an account's margin and position read through EL1Read, after checking the data's age; `--perp`, `--user` |
+| `cargo run -p df-elysium-core --example el1write` | An order on HyperCore testnet from Elysium: the link, the agent to approve, the order's payload and what the lane answers to it; `--emitter`, `--perp`, `--usd`, `--below`; `--send` links the key and sends the order |
 | `cargo run -p df-elysium-core --example el1read_freshness -- --blocks 30` | Block by block: each block's HyperCore stamp against `status()` at the same block, and whether the data passes a freshness check; `--from 36849830` replays the stall of 2026-12-18 (Lagging, Stale, recovery) |
 | `cargo run -p df-elysium-core --example el1read_record` | A result computed off-chain tied to the HyperCore block it relied on and refused when stale: with the SDK, and on-chain with `El1Freshness` (`examples/support/El1Freshness.sol`, deployed and verified on testnet at `0xa2bcd50b4345f140f14cb77c05914297df3c9b39`); `--send` records one |
 | `cargo run -p df-elysium-core --example chain` | Everything the chain says of itself: head, ArbOS, owners, batch posters, gas limits and prices, the confirmed outbox |
