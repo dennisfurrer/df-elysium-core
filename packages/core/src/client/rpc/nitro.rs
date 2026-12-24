@@ -4,6 +4,8 @@
 //! receipt. Every other method is df-hyperliquid-core's [`eth`](crate::client::rpc::eth).
 
 use crate::client::Call;
+use df_hyperliquid_core::client::evm::tx::AccessItem;
+
 use crate::client::records::{Block, Receipt, Transaction};
 use crate::client::rpc::query::{data, json, tag, word};
 use crate::client::rpc::{BlockTag, Query};
@@ -98,17 +100,7 @@ pub fn call_with_overrides(
     block: BlockTag,
     overrides: &[StateOverride],
 ) -> Query<Vec<u8>> {
-    let mut fields = Vec::new();
-    if let Some(from) = from {
-        fields.push(("from".to_owned(), Json::String(from.to_hex())));
-    }
-    if let Some(to) = call.to {
-        fields.push(("to".to_owned(), Json::String(to.to_hex())));
-    }
-    if !call.value.is_zero() {
-        fields.push(("value".to_owned(), quantity(call.value)));
-    }
-    fields.push(("data".to_owned(), Json::String(hex::encode_prefixed(&call.data))));
+    let fields = transaction_fields(from, call);
     let accounts = overrides
         .iter()
         .map(|account| {
@@ -125,6 +117,58 @@ pub fn call_with_overrides(
         })
         .collect();
     Query::new("eth_call", vec![Json::Object(fields), tag(block), Json::Object(accounts)], data)
+}
+
+/// `call` as sent by `from`, as the fields of a transaction object.
+fn transaction_fields(from: Option<Address>, call: &Call) -> Vec<(String, Json)> {
+    let mut fields = Vec::new();
+    if let Some(from) = from {
+        fields.push(("from".to_owned(), Json::String(from.to_hex())));
+    }
+    if let Some(to) = call.to {
+        fields.push(("to".to_owned(), Json::String(to.to_hex())));
+    }
+    if !call.value.is_zero() {
+        fields.push(("value".to_owned(), quantity(call.value)));
+    }
+    fields.push(("data".to_owned(), Json::String(hex::encode_prefixed(&call.data))));
+    fields
+}
+
+/// What `eth_createAccessList` answers.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct AccessList {
+    pub access_list: Vec<AccessItem>,
+    /// Why the call failed with this list, if it did.
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+/// `eth_createAccessList`: the contracts and storage slots `call` touches when `from` sends it with
+/// `gas`. On Elysium it includes the EL1Read reads the call makes, which a transaction must declare
+/// ([`crate::el1read::access_list`]). `from` must hold enough HYPE for `gas`.
+#[must_use]
+pub fn create_access_list(from: Address, call: &Call, gas: u64, block: BlockTag) -> Query<AccessList> {
+    let mut fields = transaction_fields(Some(from), call);
+    fields.push(("gas".to_owned(), quantity(U256::from(gas))));
+    Query::new("eth_createAccessList", vec![Json::Object(fields), tag(block)], json)
+}
+
+/// `eth_estimateGas` of `call` sent by `from` with `access_list`.
+#[must_use]
+pub fn estimate_gas_with(from: Address, call: &Call, access_list: &[AccessItem]) -> Query<U256> {
+    let mut fields = transaction_fields(Some(from), call);
+    let items = access_list.iter().map(|item| {
+        let keys = item.storage_keys.iter().map(|key| Json::String(key.to_hex())).collect();
+        Json::Object(vec![
+            ("address".to_owned(), Json::String(item.address.to_hex())),
+            ("storageKeys".to_owned(), Json::Array(keys)),
+        ])
+    });
+    fields.push(("accessList".to_owned(), Json::Array(items.collect())));
+    Query::new("eth_estimateGas", vec![Json::Object(fields)], json)
 }
 
 /// A JSON-RPC quantity: `0x` and the hex digits without leading zeros, `0x0` for zero.

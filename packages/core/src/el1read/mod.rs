@@ -6,9 +6,13 @@
 //!   stayed at version 61.
 //! - `0x809` ([`HEIGHT`]) answers with the HyperCore block height, whatever the calldata
 //!   ([`height`]).
-//! - Every other address in `0x800`-`0x8ff` reverts with `EL1ReadUnavailable(uint8)`
-//!   ([`unavailable`]) as of 2026-12-23. [`scan`] calls all 256 in one `eth_call` and tells which
-//!   ones answer.
+//! - `0x800` to `0x814` answer HyperCore reads, with HyperEVM's addresses, arguments and answers:
+//!   positions, balances, margin, prices, best bid and offer ([`mark_px`], [`position`] and the
+//!   others in this module). First seen answering on 2026-12-24; until then they reverted with
+//!   `EL1ReadUnavailable(uint8)` ([`unavailable`]), as they still do for a block that is not
+//!   recent. [`scan`] calls all 256 addresses in one `eth_call` and tells which ones answer.
+//! - A transaction must declare the reads it makes in its access list ([`access_list`]); an
+//!   `eth_call` need not.
 //! - Each sequenced block records the HyperCore block it is pinned to: ArbOS's `startBlock`
 //!   transaction carries a short [`Header`] after its arguments, usually a [`Stamp`] with the
 //!   HyperCore height and time ([`header`]).
@@ -16,6 +20,12 @@
 //!
 //! The names of the status fields and states describe what they were seen to do on testnet; they
 //! may change when Kinetiq publishes the interface.
+
+mod access;
+mod reads;
+
+pub use access::{ACCESS, access_list};
+pub use reads::*;
 
 use df_hyperliquid_core::client::evm::abi::AbiError;
 
@@ -61,8 +71,8 @@ pub fn is_read_address(address: Address) -> bool {
 pub const UNAVAILABLE: [u8; 4] = [0xf8, 0x79, 0xcf, 0x5f];
 
 /// The reason in an `EL1ReadUnavailable` revert's data, if `data` is one. Seen on testnet: `1` in
-/// the fork's first block, before any HyperCore data had arrived; `2` since, at every address but
-/// [`HEIGHT`].
+/// the fork's first block, before any HyperCore data had arrived; `2` while the reads were off, and
+/// since then for a block that is not recent.
 #[must_use]
 pub fn unavailable_reason(data: &[u8]) -> Option<u8> {
     match data {
@@ -83,8 +93,9 @@ pub fn unavailable(error: &ReadError) -> Option<u8> {
 }
 
 /// An empty call to [`FIRST`], answered as raw bytes. While reads are off it fails with
-/// `EL1ReadUnavailable` ([`unavailable`]); any other answer means Kinetiq has turned `0x800` on. It
-/// says nothing about the other addresses: [`scan`] calls them all.
+/// `EL1ReadUnavailable` ([`unavailable`]). While they are on it fails too, with no data, since
+/// `0x800` needs arguments: then [`unavailable`] gives `None`. It says nothing about the other
+/// addresses: [`scan`] calls them all.
 #[must_use]
 pub fn probe() -> Read<Vec<u8>> {
     Read::raw(CallRequest::to(FIRST, Vec::new()), |answer| Ok(answer.to_vec()))
@@ -202,9 +213,10 @@ pub const STATUS_METHOD: Method = Method::new(
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Status {
     pub state: State,
-    /// `true` in state 3 on testnet, when the sequencer had stopped stamping blocks.
+    /// Whether the second word is not zero: the data had stopped arriving. On testnet it was `1` in
+    /// state 3, and `2` and `3` in state 2. [`status_words`] gives the number.
     pub halted: bool,
-    /// Unix seconds: when the state last went to 3 or back from it.
+    /// Unix seconds: when the state last went to 2 or 3, moved between them, or came back.
     pub changed_at: u64,
     /// The HyperCore block of the newest stamp.
     pub height: u64,
@@ -219,7 +231,18 @@ pub struct Status {
     pub last: U256,
 }
 
-/// The state `status()` reports. Thresholds as seen on testnet on 2026-12-18.
+impl Status {
+    /// Whether the data is current: state [`State::Fresh`], not halted, and at most `max_age_ms`
+    /// old. The reads answer with the last data they had even when it is old, so check this first.
+    #[must_use]
+    pub fn is_fresh(&self, max_age_ms: u64) -> bool {
+        self.state == State::Fresh && !self.halted && self.age_ms <= max_age_ms
+    }
+}
+
+/// The state `status()` reports. Thresholds as seen on testnet on 2026-12-18. State 2 was seen
+/// during the stall of 2026-12-24, with data from about 90 s to an hour old; it reads as
+/// `Other(2)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum State {
     /// 0: the data is current.
@@ -228,7 +251,7 @@ pub enum State {
     Lagging,
     /// 3: the data is more than about 40 s old and the sequencer has stopped stamping blocks.
     Stale,
-    /// A value not seen yet.
+    /// Any other value, such as 2.
     Other(u64),
 }
 
@@ -261,11 +284,7 @@ pub fn status() -> Read<Status> {
         let tokens = STATUS_METHOD.answer(answer)?;
         let mut fields = Fields::of("status", &tokens);
         let state = State::from_code(fields.u64()?);
-        let halted = match fields.u64()? {
-            0 => false,
-            1 => true,
-            other => return Err(AbiError::Type(format!("status: halted is {other}"))),
-        };
+        let halted = fields.u64()? != 0;
         Ok(Status {
             state,
             halted,
@@ -276,6 +295,20 @@ pub fn status() -> Read<Status> {
             age_ms: fields.u64()?,
             last: fields.uint()?,
         })
+    })
+}
+
+/// `status()`'s eight words as numbers, in the order of [`Status`]'s fields.
+#[must_use]
+pub fn status_words() -> Read<[U256; 8]> {
+    Read::new(STATUS, &STATUS_METHOD, &[], |answer| {
+        let tokens = STATUS_METHOD.answer(answer)?;
+        let mut fields = Fields::of("status", &tokens);
+        let mut words = [U256::ZERO; 8];
+        for word in &mut words {
+            *word = fields.uint()?;
+        }
+        Ok(words)
     })
 }
 

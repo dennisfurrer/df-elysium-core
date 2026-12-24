@@ -15,7 +15,9 @@ pub use df_hyperliquid_core::client::native;
 #[cfg(feature = "web")]
 pub use df_hyperliquid_core::client::web;
 
-pub use df_hyperliquid_core::client::evm::tx::{Call, Eip1559, Fees, create_address, tx_hash, with_headroom};
+pub use df_hyperliquid_core::client::evm::tx::{
+    AccessItem, Call, Eip1559, Fees, create_address, tx_hash, with_headroom,
+};
 pub use df_hyperliquid_core::client::{Http, Method as HttpMethod, OFFLINE, Request, Response, TransportError};
 pub use event::{BadLog, Event};
 pub use method::{Arg, Method};
@@ -41,6 +43,11 @@ pub enum SendError {
     #[error(transparent)]
     Rpc(#[from] RpcError),
 }
+
+/// The gas [`Client::prepare_reading`] lets a call use while the node makes its access list: 0.001
+/// HYPE's worth at testnet's lowest base fee.
+#[cfg(feature = "sign")]
+pub const READING_GAS: u64 = 10_000_000;
 
 /// Reads for any module (`nitro::sys::arb_os_version()` through [`Client::read`]) and, with a
 /// [`Signer`], transactions. `S` is `()` for a client that only reads.
@@ -248,6 +255,36 @@ impl<H: Http, S: Signer> Client<H, S> {
             None => self.nonces.read(self.nonce(from).await?),
         };
         Ok(call.transaction(self.chain, nonce, with_headroom(gas), gas::fees(base)))
+    }
+
+    /// [`Client::prepare`] with an access list: the gas estimated with it, the transaction carrying
+    /// it. A call that makes EL1Read reads needs them declared ([`crate::el1read::access_list`]).
+    pub async fn prepare_with(&self, call: Call, access_list: Vec<AccessItem>) -> Result<Eip1559, SendError> {
+        let from = self.signer.address();
+        let estimate = rpc::nitro::estimate_gas_with(from, &call, &access_list);
+        let method = estimate.method();
+        let gas = self.run(estimate).await?;
+        let gas = gas
+            .to_u64()
+            .ok_or_else(|| RpcError::Unreadable { method, detail: "more than 64 bits of gas".to_owned() })?;
+        let base = self.rpc.gas_price().await?;
+        let nonce = match self.nonces.kept() {
+            Some(nonce) => nonce,
+            None => self.nonces.read(self.nonce(from).await?),
+        };
+        let mut tx = call.transaction(self.chain, nonce, with_headroom(gas), gas::fees(base));
+        tx.access_list = access_list;
+        Ok(tx)
+    }
+
+    /// [`Client::prepare_with`] the access list the node makes for `call`
+    /// ([`rpc::nitro::create_access_list`]): for a contract that makes EL1Read reads whose arguments
+    /// are only known on-chain. The node runs the call with [`READING_GAS`], which this client's
+    /// address must hold enough HYPE for.
+    pub async fn prepare_reading(&self, call: Call) -> Result<Eip1559, SendError> {
+        let query = rpc::nitro::create_access_list(self.signer.address(), &call, READING_GAS, BlockTag::Latest);
+        let list = self.run(query).await?;
+        self.prepare_with(call, list.access_list).await
     }
 
     /// The bytes a node is sent: signed by the signer, the signature recovered and checked.

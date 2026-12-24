@@ -1,7 +1,8 @@
 //! Real transactions on Elysium testnet, run by hand with `just send`: from the key in
 //! `ELYSIUM_TEST_KEY` (testnet only), each with no value and a few tens of thousands of gas. A
 //! self transfer answered with its receipt, two sends back to back on the kept nonce, and a
-//! contract created both ways, its code found where the crate says it lands. A test without the
+//! contract created both ways, its code found where the crate says it lands, and EL1Read reads made
+//! on-chain. A test without the
 //! key, or with nothing to pay gas, says so and does nothing.
 
 // A test crate: clippy's allowance for tests covers `#[test]` functions only, not their helpers.
@@ -10,8 +11,10 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use df_elysium_core::account::LocalKey;
+use df_elysium_core::client::Call;
 use df_elysium_core::client::native::Native;
 use df_elysium_core::client::{Receipt, create_address};
+use df_elysium_core::el1read;
 use df_elysium_core::utils::keccak256;
 use df_elysium_core::{B256, Client, Network, U256, deploy, transfer};
 
@@ -101,4 +104,44 @@ async fn a_contract_created_either_way_is_where_the_crate_says() {
     let at = deploy::create2_address(deploy::CREATE2_DEPLOYER, salt, deploy::init_code_hash(&INIT_CODE));
     assert_eq!(client.code(at).await.unwrap(), [0x00], "at the CREATE2 address, whoever sent it");
     println!("{}", Network::Testnet.address_url(at));
+}
+
+/// Init code that makes one read and deploys its answer as the contract's code.
+fn reading(call: &df_elysium_core::client::CallRequest) -> Call {
+    let mut code = Vec::new();
+    for (at, word) in (0u8..).step_by(32).zip(call.data.chunks(32)) {
+        code.push(0x7f); // PUSH32 the argument
+        code.extend_from_slice(word);
+        code.extend_from_slice(&[0x60, at, 0x52]); // MSTORE it
+    }
+    let size = u8::try_from(call.data.len()).unwrap();
+    let at = call.to.unwrap();
+    let to = at.bytes();
+    code.extend_from_slice(&[0x60, 0, 0x60, 0, 0x60, size, 0x60, 0, 0x61, to[18], to[19], 0x5a, 0xfa]); // STATICCALL
+    code.push(0x50); // POP
+    code.extend_from_slice(&[0x3d, 0x60, 0, 0x60, 0, 0x3e, 0x3d, 0x60, 0, 0xf3]); // RETURN the answer
+    Call { to: None, value: U256::ZERO, data: code }
+}
+
+#[tokio::test]
+#[ignore = "sends"]
+async fn a_contract_reads_hypercore_in_a_transaction() {
+    let Some(client) = sender().await else { return };
+    let mark = el1read::mark_px(3);
+    let list = el1read::access_list([&mark.call]).unwrap();
+    let tx = client.prepare_with(reading(&mark.call), list).await.unwrap();
+    let receipt = client.send_prepared_sync(&tx, Some(5_000)).await.unwrap();
+    assert!(receipt.succeeded(), "{receipt:?}");
+    let price = mark.decode(&client.code(receipt.contract_address.unwrap()).await.unwrap()).unwrap();
+    assert!(price > 0);
+    println!("mark price {price} read in {}", Network::Testnet.tx_url(receipt.transaction_hash));
+
+    let margin = el1read::account_margin_summary(0, "0xfc1e58db628f96f05938a0982577d445c4a301d2".parse().unwrap());
+    let tx = client.prepare_reading(reading(&margin.call)).await.unwrap();
+    assert_eq!(tx.access_list, el1read::access_list([&margin.call]).unwrap());
+    let receipt = client.send_prepared_sync(&tx, Some(5_000)).await.unwrap();
+    assert!(receipt.succeeded(), "{receipt:?}");
+    let onchain = margin.decode(&client.code(receipt.contract_address.unwrap()).await.unwrap()).unwrap();
+    assert!(onchain.account_value > 0, "{onchain:?}");
+    println!("{onchain:?} read in {}", Network::Testnet.tx_url(receipt.transaction_hash));
 }

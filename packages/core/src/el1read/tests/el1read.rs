@@ -89,8 +89,21 @@ fn status_reads_fresh_and_stale() {
         (status.state, status.halted, status.blocks_since_update, status.age_ms),
         (State::Stale, true, 159, 96_181)
     );
+    assert!(!status.is_fresh(u64::MAX));
     assert_eq!(State::from_code(2), State::Other(2));
     assert_eq!(State::Stale.code(), 3);
+}
+
+#[test]
+fn status_reads_the_stall_of_december_24() {
+    let words = [2, 3, 1_798_077_395, 825_704_890, 1_798_075_707_916, 5_178, 3_600_039, 0u64];
+    let answer = bytes(&words.map(|word| format!("{word:064x}")).concat());
+    let status = status().decode(&answer).unwrap();
+    assert_eq!((status.state, status.halted, status.age_ms), (State::Other(2), true, 3_600_039));
+    assert!(!status.is_fresh(u64::MAX));
+    assert_eq!(status_words().decode(&answer).unwrap(), words.map(U256::from));
+    let current = Status { state: State::Fresh, halted: false, age_ms: 300, ..status };
+    assert!(current.is_fresh(300) && !current.is_fresh(299));
 }
 
 #[test]

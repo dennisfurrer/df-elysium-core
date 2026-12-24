@@ -16,9 +16,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!();
     println!("EL1Read is Elysium's precompile for reading HyperCore data (prices, order books,");
     println!("balances) from a contract. Kinetiq installed it on testnet at block {}", el1read::TESTNET_FIRST_BLOCK);
-    println!("(2026-12-17 16:00 UTC) and has not published its interface yet. Of the 256 read");
-    println!("addresses only the HyperCore block height answers; this example shows what can be");
-    println!("checked today.");
+    println!("(2026-12-17 16:00 UTC) and has not published its interface yet. The reads at 0x...0800");
+    println!("to 0x...0814 answer since 2026-12-24; the example el1read_reads makes typed ones.");
 
     section("1. The precompiles");
     println!("Expected: code 0xfe (a precompile) at the read address and the status address.");
@@ -70,11 +69,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("  HyperCore block   {}", client.read(&el1read::height()).await?);
 
     section("5. Which of the 256 read addresses answer: 0x...0800 to 0x...08ff");
-    println!("All are called in one eth_call, with empty calldata. Expected today: 0x...0809 answers");
-    println!("and the other 255 revert with EL1ReadUnavailable(2). Any other address listed means");
-    println!("Kinetiq has changed something.");
+    println!("All are called in one eth_call, with one zero word. Expected: most of 0x...0800 to");
+    println!("0x...0814 answer. Those that need two arguments, such as 0x...0800, refuse one word");
+    println!("and fail with 0 bytes.");
     let mut off = 0;
-    for one in client.read(&el1read::scan(&[])).await? {
+    for one in client.read(&el1read::scan(&[0; 32])).await? {
         match (one.success, one.unavailable()) {
             (true, _) => println!("  {}  answers, {} bytes", one.address, one.size),
             (false, Some(2)) => off += 1,
