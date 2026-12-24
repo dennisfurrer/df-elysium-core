@@ -113,7 +113,7 @@ fn a_batch_s_answer_travels_as_a_whole_call() {
     let length = u16::try_from(calldata.len()).unwrap().to_be_bytes();
     let batch = [&[CALL][..], address(EMITTER).bytes(), &[0, 1, 0xec, 0x30], &length, &calldata].concat();
     let expected = BatchAnswer::decode(address(EMITTER), &calldata).unwrap();
-    assert_eq!(dispatched_batches(&dispatch(&batch)), [expected.clone()]);
+    assert_eq!(dispatched_batches(&dispatch(&batch)), std::slice::from_ref(&expected));
 
     let mixed = dispatch(&[one, &batch, one].concat());
     assert_eq!((dispatched(&mixed).len(), dispatched_batches(&mixed)), (2, vec![expected]));
