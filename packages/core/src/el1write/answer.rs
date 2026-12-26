@@ -10,8 +10,8 @@
 //! - Fill reports are signed over a third layout, which this crate does not know. A
 //!   [`FillReport`](super::FillReport) here says what it claims, not that it is true.
 //!
-//! An answer is only worth its signer. Compare [`Answer::signer`] with the agent saved when the intent
-//! was sent, and refuse an intent that was not yours.
+//! An answer is only worth its signer. Compare [`Answer::signer`] with
+//! [`agent::agent`](super::agent::agent), and refuse an intent that was not yours.
 
 use df_hyperliquid_core::client::evm::abi::{self, AbiError, Token};
 
@@ -83,9 +83,9 @@ impl Answer {
 
     /// Who signed it: the emitter's agent, if the answer is real.
     ///
-    /// An account that has not approved its agent is answered too, with [`Verdict::NotSubmitted`]. So
-    /// this is the way to learn any emitter's agent: ask for a verdict on an intent and read who signed
-    /// it.
+    /// Compare it with [`agent::agent`](super::agent::agent), and do not approve a signer that differs:
+    /// anyone can deliver an answer they signed themselves. An account that has not approved its agent is
+    /// answered too, with [`Verdict::NotSubmitted`].
     #[cfg(feature = "sign")]
     pub fn signer(&self, chain: u64) -> Result<Address, SignError> {
         signer(&self.digest(chain), &self.signature)

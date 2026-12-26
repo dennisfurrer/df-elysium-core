@@ -64,7 +64,7 @@ const report = await client.read(el1read.orderByCloid(coreAccount, 3, intent.clo
 
 `price` and `size` are strings, as a person reads them. A number, a missing `reduceOnly` and a property that does not exist are errors, not guesses.
 
-**The agent to approve** is the address that signs the lane's answers. Ask for a verdict on any intent, then `await el1write.signer(answer)`. This was read from testnet, is not in Kinetiq's docs and can change without notice.
+**The agent to approve** is `await el1write.agent(sender, coreAccount, link.highestR)`, for every account on testnet. Approve no other address. An answer is real only if `await el1write.signer(answer)` is that agent: anyone can deliver an answer that they signed themselves. The keys behind it are the ones [Kinetiq publishes](https://github.com/kinetiq-research/elysium-lib/blob/main/config/shards/testnet-99801.json) for epoch 0.
 
 ## Example
 
@@ -91,7 +91,7 @@ The tests hold every call against answers recorded on Elysium testnet and agains
 
 ## Release
 
-The first version goes out by hand, from `packages/js`, because npm only trusts a workflow for a package that exists: `pnpm publish --tag beta`. Then name this repository and `js.yml` as the trusted publisher in the package's settings on npmjs.com. From there on, set the version, commit, and push the tag: `git tag js-v1.5.0-beta.1`.
+The first version goes out by hand, from `packages/js`, because npm only trusts a workflow for a package that exists: `pnpm publish --tag beta`. Then name this repository and `js.yml` as the trusted publisher in the package's settings on npmjs.com. From there on, set the version, commit, and push the tag: `git tag js-v1.6.0-beta.1`.
 
 ## License
 

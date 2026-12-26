@@ -1,6 +1,7 @@
-//! The arithmetic of [`agent_from`](super::agent::agent_from).
+//! The arithmetic of [`agent_recovery`](super::agent::agent_recovery) and `agent_from`.
 
 use crate::U256;
+#[cfg(feature = "sign")]
 use crate::account::{Signature, recover};
 use crate::client::TESTNET_CHAIN_ID;
 use crate::utils::{Address, keccak256};
@@ -35,10 +36,23 @@ pub(super) fn tweak(parent: &ParentKey, emitter: Address, core_account: Address,
     keccak256(&input)
 }
 
-/// The address of `parent + tweak * G`, by recovering a signature made up for it: with `r` and `s`
-/// both the parent's `x`, and `-tweak * x` signed, the key that recovers is that sum. The
-/// CoreAccount does the same with the EVM's `ecrecover`.
+/// The address of `parent + tweak * G`.
+#[cfg(feature = "sign")]
 pub(super) fn agent(parent: &ParentKey, emitter: Address, core_account: Address, r: u32) -> Option<Address> {
+    let (digest, signature) = recovery(parent, emitter, core_account, r)?;
+    let ([x, s], [.., v]) = (signature.as_chunks::<32>().0, signature) else { return None };
+    recover(&digest, &Signature::from_parts(*x, *s, v)).ok()
+}
+
+/// A digest and a signature made up so that `parent + tweak * G` recovers from them: with `r` and `s`
+/// both the parent's `x`, and `-tweak * x` signed, the key that recovers is that sum. The CoreAccount
+/// does the same with the EVM's `ecrecover`.
+pub(super) fn recovery(
+    parent: &ParentKey,
+    emitter: Address,
+    core_account: Address,
+    r: u32,
+) -> Option<([u8; 32], [u8; 65])> {
     let order = U256::from_be_bytes(ORDER);
     let x = U256::from_be_bytes(parent.x);
     if x.is_zero() || x >= order {
@@ -51,8 +65,10 @@ pub(super) fn agent(parent: &ParentKey, emitter: Address, core_account: Address,
     // Recovery takes only the lower of `s` and `-s`; the other one flips the parity.
     let mirrored = order.checked_sub(x)?;
     let (s, odd) = if mirrored < x { (mirrored, !parent.odd) } else { (x, parent.odd) };
-    let signature = Signature::from_parts(parent.x, s.to_be_bytes(), 27 + u8::from(odd));
-    recover(&digest.to_be_bytes(), &signature).ok()
+    let mut signature = [27 + u8::from(odd); 65];
+    signature[..32].copy_from_slice(&parent.x);
+    signature[32..64].copy_from_slice(&s.to_be_bytes());
+    Some((digest.to_be_bytes(), signature))
 }
 
 /// `a * b mod order`, for `a` and `b` below `order`: double and add.

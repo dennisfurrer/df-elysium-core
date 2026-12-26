@@ -200,6 +200,15 @@ export const accountState = (coreAccount: Address) => make<AccountState>('accoun
 export const agentOnChain = (coreAccount: Address, r: number) => make<Address>('agentOnChain', coreAccount, r);
 export const shard = (coreAccount: Address) => wasm.shard(coreAccount) as number;
 
+/**
+ * The agent that signs for `emitter`: the address `coreAccount` has to approve on HyperCore, and no other.
+ * `r` is the `highestR` of the emitter's link. For Elysium testnet and links of epoch 0.
+ */
+export const agent = async (emitter: Address, coreAccount: Address, r: number): Promise<Address> => {
+  const { digest, signature } = wasm.agentRecovery(emitter, coreAccount, r) as { digest: Hex; signature: Hex };
+  return recoverAddress({ hash: digest, signature });
+};
+
 // What came of it
 
 export type Intent = {
@@ -276,8 +285,8 @@ export const dispatched = (input: Hex, chainId: number) => wasm.dispatched(input
 /** The answers it delivered to batches. */
 export const dispatchedBatches = (input: Hex, chainId: number) => wasm.dispatchedBatches(input, chainId) as BatchAnswer[];
 /**
- * Who signed an answer: the emitter's agent, if it is real. An account that has not approved its agent is
- * answered too, so this is also the way to learn which address to approve.
+ * Who signed an answer. It is real only if that is the emitter's {@link agent}: anyone can deliver an answer
+ * that they signed themselves.
  */
 export const signer = (answer: Pick<Answer, 'digest' | 'signature'>): Promise<Address> =>
   recoverAddress({ hash: answer.digest, signature: answer.signature });

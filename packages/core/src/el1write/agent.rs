@@ -1,26 +1,19 @@
 //! The address of the agent that signs for an emitter: what the HyperCore account has to approve.
 //!
-//! **The way that works for every account** is to ask: a contract's intent that requests a verdict is
-//! answered even before the account approved anything, and the agent signs the answer. On testnet it
-//! came within 2 to 10 s, and [`Answer::signer`](super::Answer::signer) is the address. A plain
-//! wallet's intent is taken too, but no answer to one was seen.
-//!
-//! The rest of this module works it out ahead, for the accounts whose shard has a public parent key.
-//!
-//! **Observed, not published.** Kinetiq's docs say the address is derived from the network's keys, the
-//! chain, the emitter, the linked account and the agent's number, and that a CoreAccount works it out
-//! itself. This is how the CoreAccount code on HyperEVM testnet does it
-//! (`0xE2D3138f9fe9Ac023F9037ec5BAf5476597a7F85`, read on 2026-12-24). It gives the agents HyperCore
-//! testnet lists for the accounts that had one. It may change without notice: compare it with
-//! [`agent_on_chain`] where there is a CoreAccount, and with the account's agents on HyperCore after
-//! approving.
+//! [`agent()`] works it out for every account on testnet, before anything is sent. Approve that address
+//! and no other. The signer of an answer ([`Answer::signer`](super::Answer::signer)) should be the same
+//! one, but does not show it alone: anyone can call a contract's `onVerdict` with an answer they signed.
 //!
 //! - A HyperCore account belongs to one of [`SHARDS`] shards, by its address ([`shard`]). The emitter
 //!   plays no part in that.
-//! - Each shard has a parent key of the service ([`parent_key`]). Only two of the 32 are public. The
-//!   others cannot be worked out from signatures, since the hash contains the parent key itself.
+//! - Each shard has a parent key of the service ([`parent_key`]), which Kinetiq publishes in
+//!   `config/shards/testnet-99801.json` of <https://github.com/kinetiq-research/elysium-lib>.
 //! - The agent's public key is the parent's plus a hash of the shard, the emitter, the account and the
 //!   agent's number ([`agent()`]). Only the service holds the private key.
+//!
+//! The derivation is `AgentDerivation.sol` of the same library. The keys are testnet's for epoch 0: a
+//! [`Link`](super::Link) with another epoch needs other keys, with [`agent_from`]. On 2026-12-26 the
+//! result was the signer of answers to 29 emitters on testnet, in 12 of the shards.
 
 use df_hyperliquid_core::client::evm::abi::AbiError;
 
@@ -33,15 +26,41 @@ use crate::{B256, U256};
 /// How many shards there are.
 pub const SHARDS: u16 = 32;
 
-/// The parent key of each shard whose key is public, compressed, for testnet's epoch 0. To add one, add
-/// its row, by shard.
-///
-/// Read from [`account_state`] of accounts on HyperEVM testnet: shard 7 from
-/// `0x2f15bca87b4657eea63b2cc1640e51d6a465206c`, 10 from
-/// `0x33d185c9389587bd23a44d13e1f58270a4fff8f1`.
+/// The parent key of each shard, compressed, for testnet's epoch 0, in order. From Kinetiq's
+/// `config/shards/testnet-99801.json`, read on 2026-12-26.
 const PARENT_KEYS: &[(u16, &str)] = &[
+    (0, "0213ab7821763e55152be2ed5a3f39810e390531e3f6b62b6a761850215eb15be9"),
+    (1, "028ab39566b1a003c5b8274389eac524465fd4d9cc1cd8efaafde41a722f5d361e"),
+    (2, "02626e6e1173bc30c9274dbf0ee4dcbb81f0b91521d8bc214e12c3f4a842ba0f87"),
+    (3, "02a7231f1b36607fe832acbdaf948fa67256910bc41cec777bfd16f4273f5d2fae"),
+    (4, "022b4b4ea632b64382bbcb20c53229ef04ccb4954641c5a154e0af95b6eb437f73"),
+    (5, "038b0a9201cc40a1e1e252681c1a1a11602188b545af8cbf2da78f978df82f7963"),
+    (6, "02531f1791f7a725b125ea68749132255212b8b9736bd30e0e7dd8c02ac507a258"),
     (7, "02df04b107ae113b0da50ad6086d0b200d611031ee5f715130e036ffb4bd46cc35"),
+    (8, "030189b6ca7030534e570eb162076adac193d8be2b9287c78594518ecdce4232d8"),
+    (9, "03597e6efb3149f5159b6852166cf96c4594e77afef6be86ab64be9d44b8bc359e"),
     (10, "02c87b493d3d3dbd8a12f5ba152411ea47fdc7739a477d5c4804820231da15a150"),
+    (11, "0219e83ec08bf46f0b691e2d102ca66db2a294adbe2ac72434ad99c8342b7b1b0d"),
+    (12, "022fd4d72c07261fce9a7446973f9d4cd46ff43b27602e520f7072d07ea8d05e7e"),
+    (13, "02feda82662b87223b5a1f3d8631b792ff54c78371867e2c0cafb83547d3d00a2e"),
+    (14, "0275ce1e56511cfbb523b0e1b13943fadc0e3a72221ed1a7187ded9fc14bd60376"),
+    (15, "03c53cea3c87a4de26b16f743e3490ca6e9f807968caf8766cc9727184997a6b60"),
+    (16, "0338e5ee1949c56635957b92aaac23a8abe106695058133a06d32aa96623e10f24"),
+    (17, "03a262c59a3c26c6695cccbf6021f90dd3b6e1711e04e8b08c82f06662bd6f3326"),
+    (18, "02fa76ab60684e71d1f7b89e15b952298a0c4a106c2e36763d8158150a1219249b"),
+    (19, "035e0e437af0920a1e97774800d0a2f9928e3e0bd813d64c9b812b286c5128bbd1"),
+    (20, "02dcba91cede3192031542162ad171e4f217fdd4703b95e8211b404e29d045a91f"),
+    (21, "03845212e8e2580ebae38c1442c8ef9e6920655e578e23245335750eb89965d2a1"),
+    (22, "02a6176ea005227782e1c76a0a5afb153c9edf9fd437466b408fbf73332bb05e7c"),
+    (23, "02a11aebef1409f2370fb5e636faa6ca03005d3b8b52854c322c66508a4a52cb35"),
+    (24, "03512eca191179894d8988363b393e10caeb3b2ffda3f752116e62277b4e3e11e0"),
+    (25, "02292755a67348fe896b4e747ab3ef4cb3649d635b884a24c4705f21e683bc77ed"),
+    (26, "0305d8dff259eb8bafc919d1f2dd81dd4b02f07ff25daf5cac0a03a3a758967d85"),
+    (27, "02a146605f88aadae7b08b8c1f4680108a8663401de12b720e0e9f5dc5d50686f9"),
+    (28, "0290c41aa9831927e624b30080557f168862e50898dda2d3d7e8854271ce3ac0c8"),
+    (29, "03dc9961b127075a925db7c6e3b6bc8495cb473fa2205c9ded26b3ce30e9d4881e"),
+    (30, "03336ffffbbf7058ad7022b7a2f3763a63e0612836c1f2937ab730556e76e41234"),
+    (31, "03b1f74807a415571b7620ada99899f0ff4e21f86d40d301fcf72395aa017b2f7b"),
 ];
 
 /// What the shard's hash starts with.
@@ -89,8 +108,7 @@ impl ParentKey {
     }
 }
 
-/// A shard's parent key on testnet, `None` when it is not known. [`account_state`] of any CoreAccount
-/// of the shard has it.
+/// A shard's parent key on testnet, for epoch 0. `None` from [`SHARDS`] up.
 #[must_use]
 pub fn parent_key(shard: u16) -> Option<ParentKey> {
     let (_, key) = PARENT_KEYS.iter().find(|(known, _)| *known == shard)?;
@@ -157,8 +175,7 @@ pub fn agent_on_chain(core_account: Address, r: u32) -> Read<Address> {
 }
 
 /// The agent's address for `emitter` trading for `core_account` with agent number `r`, on Elysium
-/// testnet. `None` when the parent key of the account's shard is not known: ask instead, as the
-/// module's docs say.
+/// testnet in epoch 0. `r` is the `highest_r` of the emitter's [`Link`](super::Link).
 #[cfg(feature = "sign")]
 #[must_use]
 pub fn agent(emitter: Address, core_account: Address, r: u32) -> Option<Address> {
@@ -171,6 +188,13 @@ pub fn agent(emitter: Address, core_account: Address, r: u32) -> Option<Address>
 #[must_use]
 pub fn agent_from(parent: &ParentKey, emitter: Address, core_account: Address, r: u32) -> Option<Address> {
     super::derive::agent(parent, emitter, core_account, r)
+}
+
+/// A digest and a signature that recover to what [`agent()`] gives, for use with a curve of your own:
+/// this needs no `sign`. The signature is `r`, `s` and `v`.
+#[must_use]
+pub fn agent_recovery(emitter: Address, core_account: Address, r: u32) -> Option<([u8; 32], [u8; 65])> {
+    super::derive::recovery(&parent_key(shard(core_account))?, emitter, core_account, r)
 }
 
 #[cfg(test)]

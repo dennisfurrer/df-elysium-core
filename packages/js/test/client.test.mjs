@@ -42,7 +42,7 @@ test('every read compiled in is exported, and the other way round', () => {
   const made = new Set();
   for (const module of [el1read, el1write]) {
     for (const make of Object.values(module)) {
-      if (make === el1write.signer) continue;
+      if (make === el1write.signer || make === el1write.agent) continue;
       for (const args of candidates) {
         try {
           const read = make(...args);

@@ -7,7 +7,8 @@ import {
 } from './hedge';
 import { connect, type Wallet } from './wallet';
 
-const AGENT_KEY = 'react-hedge.agent';
+/** The agent whose signature was seen on an answer. */
+const CHECKED_KEY = 'react-hedge.checked';
 const short = (hex: string) => `${hex.slice(0, 6)}...${hex.slice(-4)}`;
 const fixed = (value: bigint, decimals: number, digits: number) =>
   Number(formatUnits(value, decimals)).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -26,7 +27,7 @@ type LastOrder = { sent: Sent; outcome?: Outcome; order?: string; waiting: boole
 export function App() {
   const [state, setState] = useState<State>();
   const [wallet, setWallet] = useState<Wallet>();
-  const [agent, setAgent] = useState<Address | undefined>(() => (localStorage.getItem(AGENT_KEY) as Address) ?? undefined);
+  const [checked, setChecked] = useState(() => localStorage.getItem(CHECKED_KEY));
   const [approved, setApproved] = useState(false);
   const [share, setShare] = useState('2');
   const [last, setLast] = useState<LastOrder>();
@@ -39,8 +40,8 @@ export function App() {
     const next = await load();
     setState(next);
     setUnread(undefined);
-    if (agent) setApproved(await isApproved(agent, next.coreAccount));
-  }, [agent]);
+    setApproved(Boolean(next.agent) && await isApproved(next.agent!, next.coreAccount));
+  }, []);
 
   useEffect(() => {
     let stopped = false;
@@ -65,14 +66,14 @@ export function App() {
   };
 
   const onAsk = run('Asking', async () => {
-    const outcome = await answerTo(await sendAsk(wallet!));
-    if (!outcome) throw new Error('No answer in 30 seconds. Ask again.');
-    localStorage.setItem(AGENT_KEY, outcome.signer);
-    setAgent(outcome.signer);
+    const agent = state!.agent!;
+    if (!await answerTo(await sendAsk(wallet!), agent)) throw new Error('No answer signed by the agent in 30 seconds. Ask again.');
+    localStorage.setItem(CHECKED_KEY, agent);
+    setChecked(agent);
   });
 
   const onApprove = run('Approving', async () => {
-    await approveAgent(wallet!, agent!);
+    await approveAgent(wallet!, state!.agent!);
     await refresh();
   });
 
@@ -80,18 +81,17 @@ export function App() {
     const { order } = plan(state!, bps(share)!);
     const sent = await sendHedge(wallet!, order!);
     setLast({ sent, waiting: true });
-    const outcome = await answerTo(sent);
-    // Only the agent's word counts: anyone can deliver an answer.
-    const real = outcome && agent && isAddressEqual(outcome.signer, agent) ? outcome : undefined;
+    const outcome = await answerTo(sent, state!.agent!);
     const { order: found } = await orderOf(state!, sent);
     const status = typeof found.state === 'string' ? found.state : `code ${found.state}`;
-    setLast({ sent, outcome: real, order: found.status || status, waiting: false });
+    setLast({ sent, outcome, order: found.status || status, waiting: false });
     await refresh();
   });
 
   const shareBps = bps(share);
   const next = state && shareBps !== undefined ? plan(state, shareBps) : undefined;
   const is = (address?: Address) => Boolean(wallet && address && isAddressEqual(wallet.account.address, address));
+  const agent = state?.agent;
   const live = state && el1read.isLive(state.health, MAX_AGE_MS);
 
   return (
@@ -134,12 +134,12 @@ export function App() {
               <Row label={`HyperCore account ${short(state.coreAccount)}`}><Mark ok={state.exists} yes="active" no="needs USDC" /></Row>
               <Row label="Vault linked to it"><Mark ok={Boolean(state.link)} yes="yes" no="no" /></Row>
               <Row label={`Agent ${agent ? short(agent) : ''}`}><Mark ok={approved} yes="approved" no={agent ? 'not approved' : 'not known'} /></Row>
-              {!agent && (
+              {agent && !approved && checked !== agent && (
                 <button className="button" disabled={Boolean(busy) || !is(state.keeper)} onClick={onAsk}>
-                  {busy === 'Asking' ? 'Waiting for the answer...' : 'Find the agent'}
+                  {busy === 'Asking' ? 'Waiting for the answer...' : 'Check the agent'}
                 </button>
               )}
-              {agent && !approved && (
+              {agent && !approved && checked === agent && (
                 <button className="button" disabled={Boolean(busy) || !is(state.coreAccount)} onClick={onApprove}>
                   {busy === 'Approving' ? 'Approving...' : 'Approve the agent'}
                 </button>

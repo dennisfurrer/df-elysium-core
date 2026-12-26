@@ -1,0 +1,72 @@
+[
+  {
+    "emitter": "0xfc09276fe20af042bd876f97fbebb5a85e9bd8e9",
+    "coreAccount": "0x047a1c608406972d7c26132f189bbfb0cfefd413",
+    "r": 0,
+    "shard": 3,
+    "agent": "0xd59af3f774c725b7dd98cb1cbdd392595ff0d5d6"
+  },
+  {
+    "emitter": "0xf136cdd3d067484610a368069b6953c20d9e259f",
+    "coreAccount": "0xca851a374134c7e910bbc4b38a107e89f211c601",
+    "r": 1,
+    "shard": 6,
+    "agent": "0xd85d05c3cc833dae432e5b6c7c83cb60e3511f7c"
+  },
+  {
+    "emitter": "0x4c7b3ed923336f4bbbe9527c0086ba1775728fa0",
+    "coreAccount": "0x22310fa58b512acaa8bf18caf4ca84f57afad77f",
+    "r": 0,
+    "shard": 8,
+    "agent": "0x78bf057b4da1e24c8415fc7f045a71bef4debf0e"
+  },
+  {
+    "emitter": "0x173ffdbf80ddd3ff025bcd63b4cbbc52dace1926",
+    "coreAccount": "0x582528641b1eb420c57a335a747b374cd36d885d",
+    "r": 0,
+    "shard": 11,
+    "agent": "0xfe4344a28b23916e8982e1d8bc5ce72ff0a779d6"
+  },
+  {
+    "emitter": "0x7c97e44912a623495b0b384e6cfda84ece140707",
+    "coreAccount": "0x70acfcd703b0cee30e2fc763cefc525d0ea429d4",
+    "r": 968722304,
+    "shard": 12,
+    "agent": "0x360d57849285d232099654f871d860f08a0630ea"
+  },
+  {
+    "emitter": "0x1db1d448e397ec2ecbd50d2106f0a33edeeb161b",
+    "coreAccount": "0x3af31c44a2419b8356dae9ce0f8526bbe2a6458f",
+    "r": 0,
+    "shard": 13,
+    "agent": "0xfd713fa305d24e3f466843e39831128ef5fde61d"
+  },
+  {
+    "emitter": "0x5445a9f4b0439f945afa9deb768a11ddd7492101",
+    "coreAccount": "0x00863940ee4ecc10931867a8ce4a292d3ceb722f",
+    "r": 864215528,
+    "shard": 16,
+    "agent": "0x5a6593a2e67b084f7e388580fd3844b594167e3d"
+  },
+  {
+    "emitter": "0xfa61ed0bc132ae5ddf7ac4d9e930f4e571bb41b2",
+    "coreAccount": "0xfa61ed0bc132ae5ddf7ac4d9e930f4e571bb41b2",
+    "r": 34588,
+    "shard": 22,
+    "agent": "0x0b780f2d35e44546f090fd0e20b94bdc77d6a60b"
+  },
+  {
+    "emitter": "0xd37d6479da1099a82ed0373ed34c1c1b2ca79b61",
+    "coreAccount": "0xd37d6479da1099a82ed0373ed34c1c1b2ca79b61",
+    "r": 57471,
+    "shard": 24,
+    "agent": "0x0861ee76d3ca655eb70ded69cea0604d0af933fa"
+  },
+  {
+    "emitter": "0xd06a4cf2d5190e494a3b20a9f512db930cd9447e",
+    "coreAccount": "0xd06a4cf2d5190e494a3b20a9f512db930cd9447e",
+    "r": 34183,
+    "shard": 28,
+    "agent": "0xb5ce808c797293cc43289336a563e1c9be818ee5"
+  }
+]

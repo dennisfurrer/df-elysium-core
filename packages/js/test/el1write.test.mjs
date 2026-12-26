@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { encodeAbiParameters, encodeFunctionData, isAddressEqual, keccak256, encodePacked, numberToHex, padHex, parseAbi, parseAbiParameters, stringToHex } from 'viem';
@@ -200,6 +201,17 @@ test("real answers are signed by the account's agent", async () => {
   }
   const [elsewhere] = el1write.dispatched(recorded.callbacks[0].input, 99_901);
   assert.notEqual(await el1write.signer(elsewhere), agents['agent 0x22ef'], 'signed for another chain');
+});
+
+test('the agent of an emitter is who signs its answers', async () => {
+  const signed = JSON.parse(readFileSync(new URL('../../core/vectors/el1_agents.json', import.meta.url)));
+  assert.equal(signed.length, 10);
+  for (const { emitter, coreAccount, r, shard, agent } of signed) {
+    assert.equal(el1write.shard(coreAccount), shard);
+    assert.ok(isAddressEqual(await el1write.agent(emitter, coreAccount, r), agent), `shard ${shard}`);
+  }
+  await assert.rejects(el1write.agent('0x12', emitter, 0));
+  await assert.rejects(el1write.agent(emitter, emitter, -1));
 });
 
 test('answers from calldata', () => {

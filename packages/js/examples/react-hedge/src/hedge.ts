@@ -1,6 +1,6 @@
 // Everything about the hedge that is not React: what to read, which order follows, how to send it and
 // how to find out what came of it.
-import { formatUnits, zeroAddress, type Address, type Hash, type Hex } from 'viem';
+import { formatUnits, isAddressEqual, zeroAddress, type Address, type Hash, type Hex } from 'viem';
 import { el1read, el1write } from 'df-elysium-core';
 import { chain, HEDGE_VAULT, hedgeAbi, HYPERCORE_API, LP_VAULT, lpAbi, mainnet, MAX_AGE_MS, PERP, testnet } from './config';
 import type { Wallet } from './wallet';
@@ -27,7 +27,9 @@ export async function load() {
     testnet.read(el1read.coreUserExists(coreAccount)),
     testnet.read(el1write.linkOf(HEDGE_VAULT)),
   ]);
-  return { hype, usdc, keeper, coreAccount, maxSize, health, info, mark, bbo, position, margin, exists, link };
+  // Worked out, not learned from an answer: anyone can deliver one. The keys are those of epoch 0.
+  const agent = link?.epoch === 0 ? await el1write.agent(HEDGE_VAULT, link.coreAccount, link.highestR) : undefined;
+  return { hype, usdc, keeper, coreAccount, maxSize, health, info, mark, bbo, position, margin, exists, link, agent };
 }
 
 export type Plan = { target: bigint; delta: bigint; order?: el1write.NewOrder; why?: string };
@@ -108,20 +110,25 @@ export async function sendAsk(wallet: Wallet): Promise<Sent> {
   return sent(await wallet.writeContract({ ...call, chain }));
 }
 
-export type Outcome = { status: el1write.Verdict; filledSz: bigint; signer: Address };
+export type Outcome = { status: el1write.Verdict; filledSz: bigint };
 
-/** The answer to an intent and who signed it. `undefined` after 30 s: that is not a refusal. */
-export async function answerTo({ intent, block }: Sent): Promise<Outcome | undefined> {
+/** The answer to an intent that `agent` signed. `undefined` after 30 s: that is not a refusal. */
+export async function answerTo({ intent, block }: Sent, agent: Address): Promise<Outcome | undefined> {
   for (let tries = 0; tries < 20; tries += 1) {
     await new Promise((done) => setTimeout(done, 1_500));
-    const [log] = await testnet.getContractEvents({
+    const logs = await testnet.getContractEvents({
       ...vault, eventName: 'Answered', args: { intent: intent.id }, fromBlock: block,
     });
-    if (!log) continue;
-    // The log says little: the signature is in the transaction that delivered the answer.
-    const { input } = await testnet.getTransaction({ hash: log.transactionHash });
-    const answer = el1write.dispatched(input, chain.id).find((one) => one.intent === intent.id);
-    if (answer) return { status: answer.status, filledSz: answer.filledSz, signer: await el1write.signer(answer) };
+    for (const log of logs) {
+      // The log says little: the signature is in the transaction that delivered the answer.
+      const { input } = await testnet.getTransaction({ hash: log.transactionHash });
+      for (const answer of el1write.dispatched(input, chain.id)) {
+        if (answer.intent !== intent.id) continue;
+        // Anyone can deliver an answer. Only the agent's counts.
+        const signer = await el1write.signer(answer).catch(() => undefined);
+        if (signer && isAddressEqual(signer, agent)) return { status: answer.status, filledSz: answer.filledSz };
+      }
+    }
   }
   return undefined;
 }

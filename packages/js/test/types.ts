@@ -1,5 +1,5 @@
 // Compiled, never run: what the types promise.
-import { createPublicClient, createWalletClient, http, type Hex } from 'viem';
+import { createPublicClient, createWalletClient, http, type Address, type Hex } from 'viem';
 import { el1read, el1write, elysiumActions, read } from 'df-elysium-core';
 
 const client = createPublicClient({ transport: http() }).extend(elysiumActions);
@@ -26,4 +26,5 @@ const send = () =>
   });
 const receipt = await client.waitForTransactionReceipt({ hash: await send() });
 const cloid: bigint | undefined = el1write.intents(receipt.logs)[0]?.cloid;
-export { cloid, funding, price };
+const agent: Address = await el1write.agent('0x33d185c9389587bd23a44d13e1f58270a4fff8f1', '0x33d185c9389587bd23a44d13e1f58270a4fff8f1', 0);
+export { agent, cloid, funding, price };

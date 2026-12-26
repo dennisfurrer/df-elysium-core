@@ -69,7 +69,7 @@ An Elysium token is paired once, by anyone: `mirror::create_wallet` on Elysium a
 
 ## HyperCore reads on testnet
 
-[EL1Read](https://elysium.kinetiq.xyz/docs/el1read) is Elysium's HyperCore read precompile. It answers on testnet since 2026-12-24 and is not on mainnet. This needs the beta: `df-elysium-core = "1.5.0-beta"`.
+[EL1Read](https://elysium.kinetiq.xyz/docs/el1read) is Elysium's HyperCore read precompile. It answers on testnet since 2026-12-24 and is not on mainnet. This needs the beta: `df-elysium-core = "1.6.0-beta"`.
 
 ```rust
 use df_elysium_core::el1read::{self, Side};
@@ -110,7 +110,7 @@ let known = client.read(&el1read::order_by_cloid(account, 3, intent.cloid())).aw
 2. That account approves the agent that signs for the caller, on HyperCore. The agent can trade and cannot withdraw.
 3. The caller sends actions. The transaction succeeding does not mean that HyperCore took the order, and no answer does not mean that it refused it.
 
-**The agent's address.** `el1write::agent::agent` works it out for accounts in 2 of the 32 shards. For any account, a contract can send an intent that asks for a verdict, before anything is approved: `el1write::Answer::signer` on the answer is the agent. Both were read from testnet, are not in Kinetiq's docs and can change without notice.
+**The agent's address.** `el1write::agent::agent` works it out for every account on testnet, from the emitter, the account and the link's `highest_r`, before anything is sent. Approve that address only. An answer's signer, `el1write::Answer::signer`, has to be the same one: anyone can deliver an answer that they signed themselves. The keys are the ones [Kinetiq publishes](https://github.com/kinetiq-research/elysium-lib/blob/main/config/shards/testnet-99801.json) for epoch 0.
 
 ## Not covered yet
 

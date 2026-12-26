@@ -80,11 +80,32 @@ fn what_is_not_a_point_has_no_agent() {
     assert_eq!(agent(&ParentKey { x: five, odd: false }, emitter, account, 1), None, "no point has x = 5");
 }
 
+/// Emitters on testnet in ten more shards, and who signed an answer to each, read on 2026-12-26.
 #[test]
-fn a_shard_without_a_public_key_has_no_answer() {
-    let account = address("0x582528641b1eb420c57a335a747b374cd36d885d");
-    assert_eq!((shard(account), parent_key(11)), (11, None));
-    assert_eq!(known_agent(account, account, 0), None, "not known, not a guess");
-    let emitter = address("0x33d185c9389587bd23a44d13e1f58270a4fff8f1");
-    assert_eq!(known_agent(emitter, account, 0), None, "the emitter's shard does not count");
+fn it_gives_who_signed_the_answers() {
+    let signed: serde_json::Value = serde_json::from_str(include_str!("../../../vectors/el1_agents.json")).unwrap();
+    let signed = signed.as_array().unwrap();
+    assert_eq!(signed.len(), 10);
+    for one in signed {
+        let part = |name: &str| address(one[name].as_str().unwrap());
+        let (emitter, account) = (part("emitter"), part("coreAccount"));
+        let r = u32::try_from(one["r"].as_u64().unwrap()).unwrap();
+        assert_eq!(u64::from(shard(account)), one["shard"].as_u64().unwrap());
+        assert_eq!(known_agent(emitter, account, r), Some(part("agent")), "{one}");
+        assert_ne!(known_agent(emitter, account, r + 1), Some(part("agent")));
+    }
+}
+
+#[test]
+fn every_shard_has_an_agent() {
+    let emitter = Address::from_bytes([3; 20]);
+    let mut agents = std::collections::HashMap::new();
+    for seed in 0..=u16::MAX {
+        let account = Address::from_bytes(keccak256(&seed.to_be_bytes())[..20].try_into().unwrap());
+        agents.entry(shard(account)).or_insert_with(|| known_agent(emitter, account, 0).unwrap());
+        if agents.len() == usize::from(crate::el1write::agent::SHARDS) {
+            return;
+        }
+    }
+    panic!("{} shards", agents.len());
 }

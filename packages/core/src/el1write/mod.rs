@@ -25,7 +25,6 @@
 mod action;
 pub mod agent;
 mod answer;
-#[cfg(feature = "sign")]
 mod derive;
 mod errors;
 mod fill;

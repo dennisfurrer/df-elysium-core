@@ -139,6 +139,15 @@ pub fn shard(core_account: JsValue) -> Result<JsValue, JsError> {
     Ok(el1write::agent::shard(account).to_js())
 }
 
+/// A digest and a signature that recover to the agent's address. viem has the curve for it.
+#[wasm_bindgen(js_name = agentRecovery)]
+pub fn agent_recovery(emitter: JsValue, core_account: JsValue, r: JsValue) -> Result<JsValue, JsError> {
+    let (emitter, account) = (given("emitter", &emitter)?, given("coreAccount", &core_account)?);
+    let (digest, signature) = el1write::agent::agent_recovery(emitter, account, given("r", &r)?)
+        .ok_or_else(|| JsError::new("no parent key for this account's shard"))?;
+    Ok(object! { "digest": B256(digest), "signature": signature.to_vec() }.to_js())
+}
+
 /// An answer as an object with the digest its agent signed on `chain`.
 fn signed(answer: &impl ToJs, digest: Option<[u8; 32]>) -> JsValue {
     let object = js_sys::Object::from(answer.to_js());

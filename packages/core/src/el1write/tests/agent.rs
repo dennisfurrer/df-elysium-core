@@ -36,13 +36,11 @@ fn the_account_s_own_code_names_its_agent() {
     assert!(agent_on_chain(address(FIRST), 0).decode(&[1; 32]).is_err(), "not an address");
 }
 
-/// What adding a row has to keep true.
 #[test]
-fn the_table_of_parent_keys_is_in_order_and_reads() {
-    assert!(PARENT_KEYS.windows(2).all(|pair| pair[0].0 < pair[1].0), "sorted, no shard twice");
+fn the_table_of_parent_keys_is_whole_and_reads() {
+    assert!(PARENT_KEYS.iter().map(|(shard, _)| *shard).eq(0..SHARDS), "each shard once, in order");
     for (shard, text) in PARENT_KEYS {
         let key = parent_key(*shard).unwrap_or_else(|| panic!("shard {shard}: not a compressed key"));
-        assert!(*shard < SHARDS);
         assert_eq!(hex::encode(&key.to_compressed()), *text);
     }
     assert_eq!(parent_key(SHARDS), None);

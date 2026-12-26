@@ -14,7 +14,7 @@ Anyone can look. To send, you need your own `HedgeVault`.
 1. The page reads the vault, and the price, book and position from EL1Read.
 2. It works out the order that brings the short to its target, and makes the payload with `el1write.payload`.
 3. The keeper's wallet calls `HedgeVault.hedge(payload)`. The contract checks the order and sends it on. The contract is the sender, as a vault would be, so no key that can trade is kept anywhere.
-4. The agent's answer comes back to the contract. The page finds it with `el1write.dispatched`, checks who signed it with `el1write.signer`, and reads the order back with `el1read.orderByCloid`.
+4. The agent's answer comes back to the contract. The page finds it with `el1write.dispatched`, accepts it only if `el1write.signer` gives the vault's agent, `el1write.agent`, and reads the order back with `el1read.orderByCloid`.
 
 | File | What it has |
 |---|---|
@@ -35,11 +35,11 @@ Anyone can look. To send, you need your own `HedgeVault`.
    ```
 
 3. Put its address in `src/config.ts`.
-4. On the page, press **Find the agent** with the keeper's wallet, then **Approve the agent** with the account's. The agent can trade and cannot withdraw.
+4. On the page, press **Check the agent** with the keeper's wallet, then **Approve the agent** with the account's. The page works the agent's address out and asks for an answer, which that address has to have signed. The agent can trade and cannot withdraw.
 
 ## Good to know
 
 - HyperCore takes orders of $10 and more. The short needs margin: a tenth of its size for HYPE on testnet.
 - HyperCore testnet's HYPE book is thin and can have no sellers. Then the short cannot be made smaller, and the page says so.
-- The first answer is `notSubmitted`: the agent is not approved yet. It is signed all the same, which is how the page learns the agent's address.
+- The first answer is `notSubmitted`: the agent is not approved yet. It is signed all the same, so the agent can be checked before it is approved. Never approve whoever signed the first answer: anyone can deliver one.
 - `batch: { multicall: true }` puts the reads in one call. The public node refuses bursts.

@@ -94,10 +94,7 @@ fn print_agent(emitter: Address, link: &Link) {
     let shard = agent::shard(link.core_account);
     match agent::agent(emitter, link.core_account, link.highest_r) {
         Some(address) => println!("agent     {address}  shard {shard}; the account approves it on HyperCore"),
-        None => {
-            println!("agent     not known: the parent key of shard {shard} is not public. A contract that asks for");
-            println!("          a verdict on any intent learns it from the signature (el1write::Answer::signer)");
-        }
+        None => println!("agent     not known: shard {shard} has no parent key here"),
     }
 }
 
