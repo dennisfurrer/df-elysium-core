@@ -1,0 +1,49 @@
+:root {
+  color-scheme: dark;
+  --bg: #0a0d10;
+  --panel: #0f1318;
+  --elevated: #13181f;
+  --inset: #070a0d;
+  --hairline: #1f262e;
+  --text: #e5e9ee;
+  --muted: #8b95a3;
+  --cyan: #00e5ff;
+  --cyan-fill: #0e3a44;
+  --ok: #22c55e;
+  --warn: #f59e0b;
+  --crit: #ef4444;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 Inter, system-ui, sans-serif; }
+a { color: var(--cyan); }
+.mono, .row-value, .input { font-family: var(--mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.ok { color: var(--ok); }
+.warn { color: var(--warn); }
+.crit { color: var(--crit); }
+
+.top { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 16px; border-bottom: 1px solid var(--hairline); }
+.brand { font-size: 16px; font-weight: 600; }
+.tag { padding: 0 4px; border: 1px solid var(--hairline); border-radius: 4px; color: var(--muted); font-size: 12px; }
+.grow { flex: 1; }
+
+main { max-width: 960px; margin: 0 auto; padding: 16px; }
+.cards { display: grid; gap: 12px; }
+@media (min-width: 768px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.panel { background: var(--panel); border: 1px solid var(--hairline); border-radius: 8px; }
+.panel-title { margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--hairline); font-size: 14px; font-weight: 600; }
+.panel-body { display: flex; flex-direction: column; gap: 8px; padding: 16px; }
+.row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.row-label, .note { color: var(--muted); font-size: 13px; }
+.row-value { text-align: right; overflow-wrap: anywhere; }
+.note { margin: 0; }
+.problem { margin: 0 0 12px; padding: 12px 16px; border: 1px solid var(--crit); border-radius: 8px; overflow-wrap: anywhere; }
+
+.field { display: flex; flex-direction: column; gap: 4px; }
+.input { height: 40px; padding: 0 12px; background: var(--inset); border: 1px solid var(--hairline); border-radius: 4px; color: var(--text); font-size: 16px; }
+.input:focus-visible, .button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+.button { height: 40px; padding: 0 16px; background: var(--elevated); border: 1px solid var(--hairline); border-radius: 6px; color: var(--text); font: 500 14px Inter, system-ui, sans-serif; cursor: pointer; }
+.button.primary { background: var(--cyan-fill); border-color: var(--cyan); color: var(--cyan); }
+.button:disabled { opacity: 0.5; cursor: default; }

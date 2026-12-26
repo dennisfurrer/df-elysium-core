@@ -1,0 +1,48 @@
+{
+  "name": "df-elysium-core",
+  "version": "1.5.0-beta",
+  "description": "EL1Read and EL1Write for JavaScript: HyperCore reads and orders on Kinetiq's Elysium, with viem. The Rust SDK df-elysium-core, compiled to WebAssembly.",
+  "keywords": ["elysium", "hyperliquid", "hypercore", "kinetiq", "el1read", "el1write", "viem", "sdk", "wasm"],
+  "license": "MIT OR Apache-2.0",
+  "author": "Dennis Furrer",
+  "homepage": "https://dfurrer.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dennisfurrer/df-elysium-core.git",
+    "directory": "packages/js"
+  },
+  "bugs": "https://github.com/dennisfurrer/df-elysium-core/issues",
+  "type": "module",
+  "packageManager": "pnpm@10.33.0",
+  "engines": { "node": ">=20.19" },
+  "sideEffects": ["./dist/wasm.js"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./package.json": "./package.json"
+  },
+  "imports": {
+    "#module": {
+      "types": "./dist/wasm/module.d.ts",
+      "workerd": "./dist/wasm/module.workerd.js",
+      "default": "./dist/wasm/module.js"
+    }
+  },
+  "files": ["dist", "CHANGELOG.md", "LICENSE-MIT", "LICENSE-APACHE"],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "types": "tsc -p test",
+    "check": "pnpm build && pnpm types && pnpm test",
+    "prepublishOnly": "pnpm types && pnpm test"
+  },
+  "peerDependencies": { "viem": "^2.21.0" },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "binaryen": "134.0.0",
+    "typescript": "^7.1.2",
+    "viem": "^2.58.15"
+  },
+  "publishConfig": { "access": "public" }
+}

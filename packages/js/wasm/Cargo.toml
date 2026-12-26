@@ -1,0 +1,42 @@
+# What the npm package compiles to WebAssembly: `el1read` and `el1write` of df-elysium-core, and nothing
+# that sends or signs. Its own workspace, so its release profile stays out of the crate's.
+[workspace]
+
+[package]
+name = "df-elysium-core-js"
+version = "1.5.0-beta"
+edition = "2024"
+rust-version = "1.94"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# No `sign` and no transport: viem has both.
+df-elysium-core = { path = "../../core", default-features = false }
+js-sys = "0.3"
+serde_json = "1.0.151"
+# The build script needs wasm-bindgen's CLI in this exact version.
+wasm-bindgen = "=0.2.129"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# As in the crate's workspace, but for `unsafe_code`: what wasm-bindgen generates needs it.
+[lints.rust]
+unused_must_use = "deny"
+
+[lints.clippy]
+float_arithmetic = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
