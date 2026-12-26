@@ -2,6 +2,14 @@
 
 All notable changes to df-elysium-core.
 
+## 1.6.0-beta
+
+EL1Write's agent address for every account on testnet. Every 1.5 function and type keeps its signature.
+
+- `el1write::agent::agent` and `parent_key` know all 32 shards; 1.5 knew 2 and answered `None` for the others. The keys are the ones Kinetiq publishes in `elysium-lib`, for epoch 0. Checked against who signed the answers to 29 contracts on testnet, in 12 of the shards.
+- `el1write::agent::agent_recovery` gives a digest and a signature that recover to the agent, without the `sign` feature.
+- **Work out the agent before approving it.** The docs of 1.5 said to learn it from who signed the first answer. That is not safe alone: anyone can deliver an answer that they signed themselves. The docs now say to compare the two.
+
 ## 1.5.0-beta
 
 The rest of EL1Read, whose interface Kinetiq has published, and EL1Write, HyperCore orders from an Elysium contract. Both are on testnet only; EL1Write is an alpha there. Every 1.4 function and type keeps its signature.
