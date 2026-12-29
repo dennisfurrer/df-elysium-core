@@ -90,3 +90,21 @@ pub async fn receipt<S>(client: &Client<Native, S>, hash: B256) -> Result<Receip
 pub fn dry() {
     println!("\nnothing sent: run again with --send to send it");
 }
+
+/// This program's clock, unix milliseconds.
+pub fn now_ms() -> u64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// The perps named in `--perps BTC,HYPE`, or `default`, looked up on testnet.
+pub async fn perps(
+    client: &Client<Native>,
+    args: &Args,
+    default: &str,
+) -> Result<Vec<df_elysium_core::market::Market>> {
+    let mut symbols = df_elysium_core::market::Symbols::new(client.network());
+    client.load_perps(&mut symbols, 0).await?;
+    let names = args.value("perps").unwrap_or(default).split(',');
+    Ok(names.map(|name| symbols.perp(name).cloned()).collect::<std::result::Result<_, _>>()?)
+}

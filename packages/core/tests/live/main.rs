@@ -21,6 +21,7 @@ mod el1more;
 mod el1read;
 mod el1write;
 mod mainnet;
+mod market;
 mod nitro;
 mod tokens;
 mod verify;

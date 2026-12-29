@@ -14,5 +14,6 @@ mod bridge;
 mod client;
 mod live;
 mod logs;
+mod market;
 mod send;
 mod verify;

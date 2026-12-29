@@ -21,6 +21,10 @@
 //!   [`MAX_READS`] of them ([`check_reads`]). An `eth_call` need not.
 //! - **Read at the latest block.** More than four blocks back, everything but [`height`] and `0xe15`
 //!   answers `EL1ReadUnavailable(2)` ([`refusal()`]).
+//! - **Reads of one `eth_call` can come from different HyperCore blocks.** Near the head a node answers
+//!   with live data, not with the block's pin. Only a read at a height ([`mark_px_at`],
+//!   [`price_range`]) says which block it is from. In a transaction every read describes the pin.
+//!   [`crate::market`] keeps the two apart.
 //! - Fills and orders can be up to 100 HyperCore blocks behind the prices of the same block. Their
 //!   answers carry the height they are current to.
 //!
@@ -36,10 +40,12 @@ mod books;
 mod clock;
 mod fills;
 mod funding;
+mod gather;
 mod health;
 mod history;
 mod limits;
 mod orders;
+mod plan;
 mod reads;
 mod refusal;
 mod statuses;
@@ -61,6 +67,7 @@ pub use funding::{
     FUNDING_ANCHOR, FUNDING_DECIMALS, FUNDING_HISTORY, FUNDING_INFO, FUNDING_RATE, Funding, FundingInfo,
     funding_anchor, funding_history, funding_info, funding_rate,
 };
+pub use gather::{GATHER_GAS, MAX_GATHERED, MAX_HEAVY_READS_PER_CALL, MAX_LIVE_READS_PER_CALL, gather};
 pub use health::{Condition, Health, Reason, health};
 pub use history::{
     AT, BBO_RANGE, BboPoint, DISPATCHER, HEIGHTS, PRICE_RANGE, Point, PriceKind, bbo_at, bbo_range, mark_px_at,
@@ -71,6 +78,7 @@ pub use orders::{
     MAX_OPEN_ORDERS, MAX_USER_OPEN_ORDERS, OPEN_ORDERS, ORDER_BY_CLOID, OpenOrder, OpenOrders, Order, OrderReport,
     OrderState, USER_OPEN_ORDERS, UserOpenOrders, open_orders, order_by_cloid, user_open_orders,
 };
+pub use plan::{AccessPlan, Declared};
 pub use reads::*;
 pub use refusal::{Refusal, refusal};
 pub use statuses::{

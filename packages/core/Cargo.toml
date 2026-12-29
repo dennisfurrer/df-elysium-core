@@ -10,7 +10,7 @@ homepage.workspace = true
 readme.workspace = true
 keywords.workspace = true
 categories.workspace = true
-exclude = ["examples/reference-app"]
+exclude = ["examples/reference-app", "examples/contracts/out", "examples/contracts/cache"]
 
 [dependencies]
 df-hyperliquid-core.workspace = true
@@ -53,6 +53,38 @@ required-features = ["native", "sign"]
 
 [[example]]
 name = "el1read_record"
+required-features = ["native", "sign"]
+
+[[example]]
+name = "market_mark"
+required-features = ["native", "sign"]
+
+[[example]]
+name = "market_freshness"
+required-features = ["native", "sign"]
+
+[[example]]
+name = "market_batch"
+required-features = ["native", "sign"]
+
+[[example]]
+name = "market_access_list"
+required-features = ["native", "sign"]
+
+[[example]]
+name = "market_cross"
+required-features = ["native", "sign"]
+
+[[example]]
+name = "market_snapshot"
+required-features = ["native", "sign"]
+
+[[example]]
+name = "market_reconcile"
+required-features = ["native", "sign"]
+
+[[example]]
+name = "market_failures"
 required-features = ["native", "sign"]
 
 [[example]]

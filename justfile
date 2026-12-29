@@ -21,6 +21,10 @@ test:
 live:
     cargo test -p df-elysium-core --test live -- --ignored --test-threads 1
 
+# The example contracts' tests. Needs Foundry.
+contracts:
+    cd packages/core/examples/contracts && forge test
+
 # Real transactions on Elysium testnet from ELYSIUM_TEST_KEY in .env, a few millionths of a HYPE each.
 # Run by hand.
 send:

@@ -6,6 +6,8 @@
 //! - [`el1read`]: HyperCore read from Elysium, on testnet: prices, books, balances, positions, orders,
 //!   fills and funding, how fresh they are, and the access list a transaction needs to read them.
 //! - [`el1write`]: HyperCore orders and other actions sent from an Elysium contract, on testnet.
+//! - [`market`]: HyperCore prices with their source: batches, snapshots, freshness, symbols, cross rates
+//!   and how a stream compares with the chain.
 //! - [`gas`]: what a transaction costs, Elysium's gas and HyperEVM's data split.
 //! - [`account`]: signers, balances and nonces.
 //! - [`transfer`]: HYPE, ERC-20s and Multicall3.
@@ -26,6 +28,7 @@ pub mod el1read;
 pub mod el1write;
 pub mod gas;
 pub mod live;
+pub mod market;
 pub mod nitro;
 pub mod transfer;
 pub mod utils;
