@@ -9,7 +9,7 @@ use df_elysium_core::el1read::{
 };
 use df_elysium_core::el1write::agent::AccountState;
 use df_elysium_core::el1write::{
-    Answer, BatchAnswer, Element, ElementStatus, FillReport, Intent, Lane, Link, Submitters, Verdict,
+    Answer, BatchAnswer, Element, ElementStatus, FillAnswer, FillReport, Intent, Lane, Link, Submitters, Verdict,
 };
 use df_elysium_core::utils::{Address, Dec};
 use df_elysium_core::{B256, U256};
@@ -315,6 +315,15 @@ impl ToJs for BatchAnswer {
         object! {
             "receiver": self.receiver, "intent": self.intent, "status": self.status, "isDead": self.status.is_dead(),
             "coreHeight": self.core_height, "elements": self.elements, "signature": Hex(&self.signature),
+        }
+    }
+}
+
+impl ToJs for FillAnswer {
+    fn to_js(&self) -> JsValue {
+        object! {
+            "receiver": self.receiver, "intent": self.intent, "report": self.report, "fill": Hex(&self.fill),
+            "signature": Hex(&self.signature),
         }
     }
 }

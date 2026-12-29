@@ -1,7 +1,7 @@
 //! EL1Write's calls, and what its logs and callbacks say.
 
 use df_elysium_core::client::{Call, Log};
-use df_elysium_core::el1write::{self, Answer, BatchAnswer, FillReport, Lane, LaneError, Link, Options};
+use df_elysium_core::el1write::{self, Answer, BatchAnswer, FillAnswer, FillReport, Lane, LaneError, Link, Options};
 use df_elysium_core::utils::{Address, hex};
 use df_elysium_core::{B256, U256};
 use js_sys::Array;
@@ -168,6 +168,21 @@ pub fn dispatched_batches(input: JsValue, chain: JsValue) -> Result<JsValue, JsE
     let (chain, answers) =
         (given("chainId", &chain)?, el1write::dispatched_batches(&given::<Vec<u8>>("input", &input)?));
     Ok(answers.iter().map(|answer| signed(answer, answer.digest(chain))).collect::<Array>().into())
+}
+
+/// The fill reports it delivered.
+#[wasm_bindgen(js_name = dispatchedFills)]
+pub fn dispatched_fills(input: JsValue, chain: JsValue) -> Result<JsValue, JsError> {
+    let (chain, fills) = (given("chainId", &chain)?, el1write::dispatched_fills(&given::<Vec<u8>>("input", &input)?));
+    Ok(fills.iter().map(|fill| signed(fill, Some(fill.digest(chain)))).collect::<Array>().into())
+}
+
+/// The fill report in the calldata of `receiver`'s `onFillVerdict`.
+#[wasm_bindgen(js_name = fillAnswer)]
+pub fn fill_answer(receiver: JsValue, calldata: JsValue, chain: JsValue) -> Result<JsValue, JsError> {
+    let (receiver, chain) = (given("receiver", &receiver)?, given("chainId", &chain)?);
+    let fill = FillAnswer::decode(receiver, &given::<Vec<u8>>("calldata", &calldata)?)?;
+    Ok(signed(&fill, Some(fill.digest(chain))))
 }
 
 /// The answer in the calldata of `receiver`'s `onVerdict`.

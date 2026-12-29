@@ -1,4 +1,4 @@
-//! `el1read` and `el1write` for JavaScript: the calls they make and how the answers read. Nothing here
+//! `el1read`, `el1write` and `market` for JavaScript: the calls they make and how the answers read. Nothing here
 //! sends or signs.
 //!
 //! Integers of 64 bits and more are a `bigint` on both sides, smaller ones a `number`. Bytes are `0x`
@@ -10,6 +10,7 @@
 
 mod action;
 mod argument;
+mod market;
 mod read;
 mod value;
 mod write;

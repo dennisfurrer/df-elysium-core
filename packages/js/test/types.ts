@@ -1,6 +1,6 @@
 // Compiled, never run: what the types promise.
 import { createPublicClient, createWalletClient, http, type Address, type Hex } from 'viem';
-import { el1read, el1write, elysiumActions, read } from 'df-elysium-core';
+import { el1read, el1write, elysiumActions, gather, market, read } from 'df-elysium-core';
 
 const client = createPublicClient({ transport: http() }).extend(elysiumActions);
 const mark: bigint = await client.read(el1read.markPx(3));
@@ -27,4 +27,15 @@ const send = () =>
 const receipt = await client.waitForTransactionReceipt({ hash: await send() });
 const cloid: bigint | undefined = el1write.intents(receipt.logs)[0]?.cloid;
 const agent: Address = await el1write.agent('0x33d185c9389587bd23a44d13e1f58270a4fff8f1', '0x33d185c9389587bd23a44d13e1f58270a4fff8f1', 0);
-export { agent, cloid, funding, price };
+
+const markets = await market.loadPerps(client);
+const [btc, hype] = [markets.perp('BTC'), markets.perp('HYPE')];
+const view: market.View = await market.prices(client, [market.mark(btc), market.mark(hype)]);
+const [a, b] = market.strict(view, { maxAgeMs: 2_000 });
+const rate: string = market.crossRate({ market: btc, quote: a! }, { market: hype, quote: b! }, { maxAgeMs: 2_000 }, view.now);
+const [one, two] = await client.read(gather([el1read.markPx(3), el1read.bbo(3)]));
+const both: bigint | undefined = one.ok && two.ok ? one.value + two.value.bid : undefined;
+// @ts-expect-error a feed names its own kind of market
+await market.prices(client, [{ kind: 'mark', spot: 3 }]);
+const sample: market.Report = market.reconcile({ price: 5n, receivedMs: 1 }, await client.read(el1read.priceRange('mark', 3, 1, 2)));
+export { agent, both, rate, sample, cloid, funding, price };

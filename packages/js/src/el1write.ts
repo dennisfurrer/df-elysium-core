@@ -288,10 +288,10 @@ export const dispatchedBatches = (input: Hex, chainId: number) => wasm.dispatche
  * Who signed an answer. It is real only if that is the emitter's {@link agent}: anyone can deliver an answer
  * that they signed themselves.
  */
-export const signer = (answer: Pick<Answer, 'digest' | 'signature'>): Promise<Address> =>
+export const signer = (answer: { digest: Hex; signature: Hex }): Promise<Address> =>
   recoverAddress({ hash: answer.digest, signature: answer.signature });
 
-/** A report on an order that rested. Nothing here can tell a real one from a made up one. */
+/** A report on an order that rested. It says what it claims: {@link dispatchedFills} says who signed it. */
 export type FillReport = {
   /** Which order of the batch, counted from 0. */
   element: number;
@@ -320,3 +320,18 @@ export type FillReport = {
 };
 /** The report in the `fill` bytes of `onFillVerdict`. */
 export const fillReport = (bytes: Hex) => wasm.fillReport(bytes) as FillReport;
+/** A fill report as it was delivered. It is real only if {@link signer} is the agent of `report.placedBy`. */
+export type FillAnswer = {
+  receiver: Address;
+  intent: Hash;
+  report: FillReport;
+  /** The report as it was signed. */
+  fill: Hex;
+  signature: Hex;
+  digest: Hash;
+};
+/** The fill reports a transaction to the dispatcher delivered, from its input. */
+export const dispatchedFills = (input: Hex, chainId: number) => wasm.dispatchedFills(input, chainId) as FillAnswer[];
+/** The fill report in the calldata of `receiver`'s `onFillVerdict`. */
+export const fillAnswer = (receiver: Address, calldata: Hex, chainId: number) =>
+  wasm.fillAnswer(receiver, calldata, chainId) as FillAnswer;

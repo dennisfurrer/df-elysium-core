@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createPublicClient, custom, encodeErrorResult, parseAbi } from 'viem';
 import * as wasm from '../dist/wasm.js';
-import { el1read, el1write, elysiumActions, read } from '../dist/index.js';
+import { el1read, el1write, elysiumActions, gather, market, read } from '../dist/index.js';
 import { byName } from './recorded.mjs';
 
 /** A viem client whose node is `answer`. */
@@ -60,7 +60,7 @@ test('bad calls leave nothing behind for the good ones after them', async () => 
   const bad = [undefined, null, 0, 1.5, -1n, '', '0x', 'x', {}, [], () => {}, Symbol('s'), new Proxy({}, { get() { throw new Error('trap'); } })];
   let refused = 0;
   for (let round = 0; round < 30; round += 1) {
-    for (const [name, call] of [...Object.entries(el1read), ...Object.entries(el1write)]) {
+    for (const [name, call] of [...Object.entries(el1read), ...Object.entries(el1write), ...Object.entries(market), ['gather', gather]]) {
       for (const [at, one] of bad.entries()) {
         try {
           const made = call(one, bad[(at + round) % bad.length], bad[(at + 2 * round) % bad.length]);
