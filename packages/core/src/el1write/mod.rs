@@ -11,16 +11,14 @@
 //!    the action is signed and sent afterwards.
 //! 3. **Find out.** Read the order back with [`order_by_cloid`](crate::el1read::order_by_cloid), its
 //!    client id from [`cloid_for`]; or ask for a callback ([`Options`]), which comes as an [`Answer`]
-//!    and, for an order that rests, as [`FillReport`]s. Anyone can call a receiver, so it has to check
+//!    and, for an order that rests, as [`FillAnswer`]s. Anyone can call a receiver, so it has to check
 //!    who signed: [`Answer::signer`].
 //!
 //! No answer is not a refusal: an order can still arrive. Placing it again can trade twice.
 //!
-//! Two things here are observed on testnet and not in Kinetiq's docs, so they can change without
-//! notice: how an agent's address is made ([`agent`]) and what an agent signs in a callback
-//! ([`Answer`], [`BatchAnswer`]). Kinetiq's own code for both is in its private library, `elysium-lib`.
-//! What a fill report is signed over is not known here: nothing in this crate can tell a real one from
-//! a made up one.
+//! How an agent's address is made ([`agent`]) and what an agent signs in a callback ([`Answer`],
+//! [`BatchAnswer`], [`FillAnswer`]) are not in Kinetiq's docs but in its Solidity library,
+//! [`elysium-lib`](https://github.com/kinetiq-research/elysium-lib), an alpha that can change.
 
 mod action;
 pub mod agent;
@@ -35,7 +33,9 @@ mod registry;
 mod verdict;
 
 pub use action::{Action, BadAction, MAX_BATCH, Modify, Order, action_id};
-pub use answer::{Answer, BatchAnswer, Element, VERDICT_DISPATCHER, dispatched, dispatched_batches};
+pub use answer::{
+    Answer, BatchAnswer, Element, FillAnswer, VERDICT_DISPATCHER, dispatched, dispatched_batches, dispatched_fills,
+};
 pub use df_hyperliquid_core::client::evm::corewriter::{Abstraction, BorrowLendOp, ORDER_DECIMALS, OutcomeOp, Tif};
 pub use errors::{ERRORS, LaneError, lane_error};
 pub use fill::{FillReport, REPORT_LENGTH};

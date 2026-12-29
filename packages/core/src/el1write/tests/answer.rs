@@ -125,3 +125,24 @@ fn a_batch_s_answer_travels_as_a_whole_call() {
 fn the_dispatcher_is_the_published_one() {
     assert_eq!(VERDICT_DISPATCHER, address("0xbe24c17bd7737129602484d028338d8ca3d6dc64"));
 }
+
+/// Two deliveries on testnet, 2026-12-29. Their signer is the agent worked out from the receiver's link.
+#[test]
+fn real_fill_reports_are_signed_by_the_receivers_agent() {
+    let file: serde_json::Value = serde_json::from_str(include_str!("../../../vectors/el1_fills.json")).unwrap();
+    let mut seen = 0;
+    for delivery in file.as_array().unwrap() {
+        let input = crate::utils::hex::decode(delivery["input"].as_str().unwrap()).unwrap();
+        for fill in dispatched_fills(&input) {
+            seen += 1;
+            let signer = fill.signer(TESTNET_CHAIN_ID).unwrap();
+            assert_eq!(Some(signer), crate::el1write::agent::agent(fill.receiver, fill.receiver, 0x6482), "{fill:?}");
+            assert!(fill.report.sz > 0 || fill.report.is_terminal(), "a report without a trade ends the order");
+            let mut other = fill;
+            other.fill[40] ^= 1;
+            assert_ne!(other.signer(TESTNET_CHAIN_ID).ok(), Some(signer), "a changed report");
+            assert_ne!(fill.signer(crate::client::MAINNET_CHAIN_ID).ok(), Some(signer));
+        }
+    }
+    assert_eq!(seen, 2);
+}

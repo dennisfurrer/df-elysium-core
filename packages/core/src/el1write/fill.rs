@@ -1,4 +1,5 @@
-//! A fill report: the 120 bytes `onFillVerdict` carries about an order that rested.
+//! A fill report: the 120 bytes `onFillVerdict` carries about an order that rested. On its own it says what
+//! it claims, not that it is true: [`FillAnswer::signer`](super::FillAnswer::signer) says who signed it.
 
 use crate::B256;
 

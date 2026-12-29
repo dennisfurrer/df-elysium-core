@@ -1,14 +1,14 @@
-//! A callback's answer and who signed it: [`Answer`] for one action, [`BatchAnswer`] for a batch.
+//! A callback's answer and who signed it: [`Answer`] for one action, [`BatchAnswer`] for a batch,
+//! [`FillAnswer`] for a report on an order that rested.
 //!
-//! **Observed, not published.** Kinetiq's docs say the agent signs an answer over the chain, the
-//! receiver and the kind of message, and leave the check to `VerdictLib` in their private library. The
-//! two digests here were read from the code of receivers on Elysium testnet on 2026-12-24.
+//! The agent signs each over the chain, the receiver and a tag for the kind of message. The three
+//! digests are those of `VerdictLib` in Kinetiq's
+//! [`elysium-lib`](https://github.com/kinetiq-research/elysium-lib), and were checked on real callbacks
+//! of Elysium testnet:
 //!
-//! - [`Answer`]: checked on five real answers. Each recovers to the agent HyperCore lists for the
-//!   account.
-//! - [`BatchAnswer`]: checked on five real answers, each to a batch of one order that filled.
-//! - Fill reports are signed over a third layout, which this crate does not know. A
-//!   [`FillReport`](super::FillReport) here says what it claims, not that it is true.
+//! - [`Answer`]: five. Each recovers to the agent HyperCore lists for the account.
+//! - [`BatchAnswer`]: five, each to a batch of one order that filled.
+//! - [`FillAnswer`]: two, to the agent [`agent::agent`](super::agent::agent) gives for the receiver.
 //!
 //! An answer is only worth its signer. Compare [`Answer::signer`] with
 //! [`agent::agent`](super::agent::agent), and refuse an intent that was not yours.
@@ -24,7 +24,8 @@ use crate::utils::hex;
 use crate::utils::{Address, keccak256};
 use crate::{B256, U256};
 
-use super::verdict::{ElementStatus, ON_BATCH_VERDICT, ON_VERDICT, Verdict};
+use super::fill::{FillReport, REPORT_LENGTH};
+use super::verdict::{ElementStatus, ON_BATCH_VERDICT, ON_FILL_VERDICT, ON_VERDICT, Verdict};
 
 /// Delivers callbacks on testnet: the `to` of their transactions.
 pub const VERDICT_DISPATCHER: Address = Address::from_bytes([
@@ -41,6 +42,12 @@ const ANSWER_TAG: [u8; 32] = [
 const BATCH_TAG: [u8; 32] = [
     0xb6, 0xe8, 0x39, 0x95, 0x1d, 0x9f, 0x7b, 0x4a, 0x46, 0xe2, 0x63, 0x8e, 0x1a, 0x79, 0x36, 0x90, 0x0d, 0x64, 0x93,
     0xa3, 0x16, 0x8e, 0xfd, 0x32, 0x8b, 0x7c, 0x81, 0xd0, 0x4f, 0x23, 0x74, 0x5f,
+];
+
+/// The same for a fill report's.
+const FILL_TAG: [u8; 32] = [
+    0x80, 0x9e, 0x7d, 0x0f, 0x1c, 0xc5, 0xc5, 0xdb, 0x8b, 0xba, 0x0b, 0x93, 0x94, 0x91, 0xc4, 0x11, 0xab, 0xf6, 0xf4,
+    0xbd, 0x7d, 0x5b, 0xaf, 0x37, 0xb9, 0x1a, 0xcc, 0x8a, 0xba, 0xe7, 0xad, 0x48,
 ];
 
 /// What `onVerdict` tells a receiver.
@@ -166,6 +173,47 @@ impl BatchAnswer {
     }
 }
 
+/// What `onFillVerdict` tells a receiver.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FillAnswer {
+    /// The contract it is for: the emitter.
+    pub receiver: Address,
+    /// The intent whose reports these are. The agent to compare the signer with is the one of
+    /// [`FillReport::placed_by`], which differs when the order was replaced.
+    pub intent: B256,
+    pub report: FillReport,
+    /// The report as it was signed.
+    pub fill: [u8; REPORT_LENGTH],
+    pub signature: [u8; 65],
+}
+
+impl FillAnswer {
+    /// From the calldata of a call to `receiver`'s `onFillVerdict`.
+    pub fn decode(receiver: Address, calldata: &[u8]) -> Result<FillAnswer, AbiError> {
+        let tokens = arguments(&ON_FILL_VERDICT, calldata)?;
+        let mut fields = Fields::of("onFillVerdict", &tokens);
+        let (intent, fill) = (fields.word()?, fields.bytes()?);
+        let bad = || AbiError::Type(format!("a fill report of {} bytes, not {REPORT_LENGTH}", fill.len()));
+        let report = FillReport::decode(&fill).ok_or_else(bad)?;
+        let fill = fill.as_slice().try_into().map_err(|_| bad())?;
+        Ok(FillAnswer { receiver, intent, report, fill, signature: signature(&fields.bytes()?)? })
+    }
+
+    /// What the agent signed, on the Elysium chain numbered `chain`.
+    #[must_use]
+    pub fn digest(&self, chain: u64) -> [u8; 32] {
+        let mut input = signed_for(&FILL_TAG, chain, self.receiver, self.intent);
+        input.extend_from_slice(&self.fill);
+        keccak256(&input)
+    }
+
+    /// Who signed it: the agent of the emitter, if the report is real.
+    #[cfg(feature = "sign")]
+    pub fn signer(&self, chain: u64) -> Result<Address, SignError> {
+        signer(&self.digest(chain), &self.signature)
+    }
+}
+
 /// `dispatch(bytes)`, the call that delivers callbacks.
 const DISPATCH: Method = Method::new("dispatch(bytes)", "");
 /// The first byte of an item that carries an action's answer, packed.
@@ -194,6 +242,15 @@ pub fn dispatched(input: &[u8]) -> Vec<Answer> {
 pub fn dispatched_batches(input: &[u8]) -> Vec<BatchAnswer> {
     items(input, |item| match item {
         Item::Call(receiver, calldata) => BatchAnswer::decode(receiver, calldata).ok(),
+        Item::Answer(_) => None,
+    })
+}
+
+/// The fill reports that it delivered, as [`dispatched`] gives the answers to single actions.
+#[must_use]
+pub fn dispatched_fills(input: &[u8]) -> Vec<FillAnswer> {
+    items(input, |item| match item {
+        Item::Call(receiver, calldata) => FillAnswer::decode(receiver, calldata).ok(),
         Item::Answer(_) => None,
     })
 }
@@ -243,13 +300,19 @@ fn item(items: &[u8]) -> Option<(Item<'_>, &[u8])> {
     }
 }
 
-/// What both digests start with, packed.
-fn head(tag: &[u8; 32], chain: u64, receiver: Address, intent: B256, status: Verdict, core_height: u64) -> Vec<u8> {
-    let mut input = Vec::with_capacity(160);
+/// What every digest starts with, packed.
+fn signed_for(tag: &[u8; 32], chain: u64, receiver: Address, intent: B256) -> Vec<u8> {
+    let mut input = Vec::with_capacity(240);
     input.extend_from_slice(tag);
     input.extend_from_slice(&U256::from_u64(chain).to_be_bytes());
     input.extend_from_slice(receiver.bytes());
     input.extend_from_slice(&intent.0);
+    input
+}
+
+/// What the digests of the two kinds of answer start with, packed.
+fn head(tag: &[u8; 32], chain: u64, receiver: Address, intent: B256, status: Verdict, core_height: u64) -> Vec<u8> {
+    let mut input = signed_for(tag, chain, receiver, intent);
     input.push(status.code());
     input.extend_from_slice(&core_height.to_be_bytes());
     input
