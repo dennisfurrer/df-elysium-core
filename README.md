@@ -69,7 +69,7 @@ An Elysium token is paired once, by anyone: `mirror::create_wallet` on Elysium a
 
 ## HyperCore reads on testnet
 
-[EL1Read](https://elysium.kinetiq.xyz/docs/el1read) is Elysium's HyperCore read precompile. It answers on testnet since 2026-12-24 and is not on mainnet. This needs the beta: `df-elysium-core = "1.6.0-beta"`.
+[EL1Read](https://elysium.kinetiq.xyz/docs/el1read) is Elysium's HyperCore read precompile. It answers on testnet since 2026-12-24 and is not on mainnet. This needs the beta: `df-elysium-core = "1.7.0-beta"`.
 
 ```rust
 use df_elysium_core::el1read::{self, Side};
@@ -91,6 +91,44 @@ if client.read(&el1read::health()).await?.is_live(2_000) {
 - **Read at the latest block.** Older blocks revert with `EL1ReadUnavailable(2)`; `el1read::refusal` names it.
 - **A transaction must declare its reads** in its access list, 32 at most. `el1read::access_list` builds the list and `Client::prepare_with` uses it; `Client::prepare_reading` asks the node for it.
 
+## HyperCore prices with their source
+
+`market` reads the prices of many markets in few requests and says where each one came from. Testnet only, as EL1Read is.
+
+```rust
+use df_elysium_core::market::{Batch, Checks, Consistency, Feed, Pair, Policy, Skew, Symbols};
+use df_elysium_core::utils::Round;
+
+let mut symbols = Symbols::new(client.network());
+client.load_perps(&mut symbols, 0).await?;                       // BTC is perp 3 here and perp 0 on mainnet
+let pair = Pair::new(symbols.perp("BTC")?.clone(), symbols.perp("HYPE")?.clone())?;
+
+let feeds = [pair.base(), pair.quote()].into_iter().filter_map(Feed::mark);
+let view = client.market(&Batch::new(Consistency::SameSource).feeds(feeds)).await?;
+let prices = view.strict(&Policy::new(2_000), &Skew::SAME_SOURCE, view.now())?; // fresh, and of one HyperCore block
+
+let checks = Checks::new(Policy::new(2_000), Skew::SAME_SOURCE, view.now());
+let rate = pair.rate(prices[0], prices[1], &checks, 8, Round::Down)?;           // a reference, not an offer
+```
+
+**Prices read together are not always from one HyperCore block.** Near the head, a node answers an `eth_call` with live data that can change between two reads of the same call. On testnet, 11 of 38 calls had a price that was not of the block the call reported (2026-12-29).
+
+| Read with | Requests for 40 prices | One HyperCore block |
+|---|---|---|
+| one read each | 40 | no |
+| `Consistency::Live` | 1 | no, and the view says so |
+| `Consistency::SameSource` | 4 | yes |
+| a contract, in a transaction | none | yes: every read describes the block's pin |
+
+- **Freshness.** `Policy` checks a price's age, how many blocks it is behind, and what to do without a source. The age is from the HyperCore block, never from when the answer arrived.
+- **Failures.** A market that does not exist fails alone. Through Multicall3, three of them made the whole call run out of gas.
+- **Access lists.** `Batch::access_plan` and `el1read::AccessPlan` make the list, show every entry and refuse more than a transaction can declare.
+- **Numbers.** `Market` converts prices and sizes exactly or says why not. Nothing uses floats.
+- **Fewer requests.** `Cache` gives a price out only while its block is young enough. `retrying` waits after a rate limit.
+- **Streams.** `reconcile` compares Hyperliquid's `bbo` messages with the chain at the same block. Mark prices on the websocket carry no block or time, so those can only be compared with a range of blocks.
+
+[Contracts that do the same](packages/core/examples/contracts) are in the examples. The [JavaScript package](packages/js) has `market` too.
+
 ## HyperCore orders on testnet
 
 With [EL1Write](https://elysium.kinetiq.xyz/docs/el1write) a contract on Elysium places and cancels orders on HyperCore. It is an alpha on testnet and not on mainnet.
@@ -110,11 +148,11 @@ let known = client.read(&el1read::order_by_cloid(account, 3, intent.cloid())).aw
 2. That account approves the agent that signs for the caller, on HyperCore. The agent can trade and cannot withdraw.
 3. The caller sends actions. The transaction succeeding does not mean that HyperCore took the order, and no answer does not mean that it refused it.
 
-**The agent's address.** `el1write::agent::agent` works it out for every account on testnet, from the emitter, the account and the link's `highest_r`, before anything is sent. Approve that address only. An answer's signer, `el1write::Answer::signer`, has to be the same one: anyone can deliver an answer that they signed themselves. The keys are the ones [Kinetiq publishes](https://github.com/kinetiq-research/elysium-lib/blob/main/config/shards/testnet-99801.json) for epoch 0.
+**The agent's address.** `el1write::agent::agent` works it out for every account on testnet, from the emitter, the account and the link's `highest_r`, before anything is sent. Approve that address only. An answer's signer, `el1write::Answer::signer`, has to be the same one: anyone can deliver an answer that they signed themselves. The same goes for fill reports: `el1write::FillAnswer::signer`. The keys are the ones [Kinetiq publishes](https://github.com/kinetiq-research/elysium-lib/blob/main/config/shards/testnet-99801.json) for epoch 0.
 
 ## Not covered yet
 
-- What a fill report of EL1Write is signed over is not known, so a real one cannot be told from a made up one.
+- Kinetiq's bookkeeping for fill reports (`FillStreamLib`): count from `FillReport::cum_sz` yourself, since reports come late, twice or out of order.
 - The aggregates Kinetiq's docs mention (depth around the mid, flow imbalance, slippage) have no read.
 - Blob transactions are not supported on Elysium.
 
@@ -195,6 +233,14 @@ Each runs against Elysium testnet unless it takes `--network mainnet`. `chain`, 
 | `cargo run -p df-elysium-core --example fees` | What a HYPE transfer costs, split between Elysium's execution and HyperEVM's data |
 | `cargo run -p df-elysium-core --example el1read` | EL1Read on testnet: its precompiles, how fresh its HyperCore data is, the HyperCore block each latest block is pinned to, the HyperCore height, and which of the 256 read addresses answer; each section says what to expect |
 | `cargo run -p df-elysium-core --example el1read_reads` | A perp's prices and an account's margin and position read through EL1Read, after checking the data's age; `--perp`, `--user` |
+| `cargo run -p df-elysium-core --example market_mark` | One perp's mark price by name, with its HyperCore block; `--perps ETH` |
+| `cargo run -p df-elysium-core --example market_freshness` | A price's source, execution and observed times, and a freshness check now and ten seconds on; `--max-age`, `--max-blocks` |
+| `cargo run -p df-elysium-core --example market_batch` | Many prices in few requests, and which ones a cache would read again; `--count`, `--at-height` |
+| `cargo run -p df-elysium-core --example market_access_list` | The access list for several prices, entry by entry, against the node's own |
+| `cargo run -p df-elysium-core --example market_cross` | BTC/HYPE and ETH/HYPE, their inverse, and the bid and ask the two books come to; `--perps` |
+| `cargo run -p df-elysium-core --example market_snapshot` | Live prices against the ones of the block the same call reported; `--rounds` |
+| `cargo run -p df-elysium-core --example market_reconcile` | Hyperliquid's websocket quotes against the chain's, block by block; `--perps`, `--seconds` |
+| `cargo run -p df-elysium-core --example market_failures` | Missing, stale, inconsistent and unproven data, and what each check says |
 | `cargo run -p df-elysium-core --example el1write` | An order on HyperCore testnet from Elysium: the link, the agent to approve, the order's payload and what the lane answers to it; `--emitter`, `--perp`, `--usd`, `--below`; `--send` links the key and sends the order |
 | `cargo run -p df-elysium-core --example el1read_freshness -- --blocks 30` | Block by block: each block's HyperCore stamp against `status()` at the same block, and whether the data passes a freshness check; `--from 36849830` replays the stall of 2026-12-18 (Lagging, Stale, recovery) |
 | `cargo run -p df-elysium-core --example el1read_record` | A result computed off-chain tied to the HyperCore block it relied on and refused when stale: with the SDK, and on-chain with `El1Freshness` (`examples/support/El1Freshness.sol`, deployed and verified on testnet at `0xa2bcd50b4345f140f14cb77c05914297df3c9b39`); `--send` records one |

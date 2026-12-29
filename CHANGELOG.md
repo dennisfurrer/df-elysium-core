@@ -2,6 +2,25 @@
 
 All notable changes to df-elysium-core.
 
+## 1.7.0-beta
+
+HyperCore prices with their source, for more than one market at a time. Every 1.6 function and type keeps its signature.
+
+- `market`, new:
+  - `Batch` and `Client::market` read many mark, oracle, spot and best bid and ask prices in few requests: 128 a request live, 16 at a height. Each feed has its own error.
+  - `Consistency::SameSource` reads every price at one HyperCore block. `View::guarantees` keeps one call, one Elysium block and one HyperCore block apart. `View::strict` and `View::best_effort` check a view.
+  - `Provenance` keeps the source, execution and observed times apart. `Policy` checks age, blocks behind, missing and invalid sources; `Skew` how far apart several may be.
+  - `PerpIndex`, `SpotIndex`, `MarketId`, `Market` and `Symbols`: typed ids, names read from the chain, and exact or rounded conversion of prices and sizes.
+  - `Pair`: cross rates such as BTC/HYPE and their inverse, with a check for each leg and for the two together, and the bid and ask the two books come to.
+  - `Cache`, `Backoff` and `retrying`.
+  - `reconcile` and `Watch` compare a stream with the chain at the same block, and find changes the stream did not send.
+- `el1read::gather`: many reads in one `eth_call`, each with a limit on its gas, so refused reads do not use up the others'.
+- `el1read::AccessPlan`: the reads of a transaction, joined, inspected, checked against the limits and compared with a node's list.
+- **Corrected:** the docs said one `eth_call` makes at most 32 reads. On 2026-12-29 it was 128 live reads and 16 heavy ones. They now also say that live reads of one `eth_call` can be from different HyperCore blocks.
+- `el1write::FillAnswer` and `dispatched_fills`: who signed a fill report. Until now a real one could not be told from a made up one. The digest is that of Kinetiq's `VerdictLib`, checked on two real reports from testnet.
+- **Corrected:** `elysium-lib`, Kinetiq's Solidity library, is public. The docs called it private.
+- Eight `market_*` examples, and Solidity contracts in `examples/contracts` with tests.
+
 ## 1.6.0-beta
 
 EL1Write's agent address for every account on testnet. Every 1.5 function and type keeps its signature.

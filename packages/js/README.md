@@ -2,7 +2,7 @@
 
 HyperCore reads and orders from [Elysium](https://elysium.kinetiq.xyz), Kinetiq's chain on HyperEVM, for JavaScript and TypeScript: [EL1Read](https://elysium.kinetiq.xyz/docs/el1read) and [EL1Write](https://elysium.kinetiq.xyz/docs/el1write), with [viem](https://viem.sh).
 
-It is the `el1read` and `el1write` of the Rust crate [df-elysium-core](https://github.com/dennisfurrer/df-elysium-core), compiled to WebAssembly, so both make the same calls and read the same answers. The package builds calls and decodes answers. viem sends and signs: a private key never reaches this code.
+It is the `el1read`, `el1write` and `market` of the Rust crate [df-elysium-core](https://github.com/dennisfurrer/df-elysium-core), compiled to WebAssembly, so both make the same calls and read the same answers. The package builds calls and decodes answers. viem sends and signs: a private key never reaches this code.
 
 **Beta.** EL1Read and EL1Write are an alpha on Elysium testnet and not on mainnet. Not audited.
 
@@ -64,11 +64,37 @@ const report = await client.read(el1read.orderByCloid(coreAccount, 3, intent.clo
 
 `price` and `size` are strings, as a person reads them. A number, a missing `reduceOnly` and a property that does not exist are errors, not guesses.
 
-**The agent to approve** is `await el1write.agent(sender, coreAccount, link.highestR)`, for every account on testnet. Approve no other address. An answer is real only if `await el1write.signer(answer)` is that agent: anyone can deliver an answer that they signed themselves. The keys behind it are the ones [Kinetiq publishes](https://github.com/kinetiq-research/elysium-lib/blob/main/config/shards/testnet-99801.json) for epoch 0.
+**The agent to approve** is `await el1write.agent(sender, coreAccount, link.highestR)`, for every account on testnet. Approve no other address. An answer is real only if `await el1write.signer(answer)` is that agent: anyone can deliver an answer that they signed themselves. The same goes for fill reports, `el1write.dispatchedFills`. The keys behind it are the ones [Kinetiq publishes](https://github.com/kinetiq-research/elysium-lib/blob/main/config/shards/testnet-99801.json) for epoch 0.
 
 ## Example
 
 [`examples/react-hedge`](https://github.com/dennisfurrer/df-elysium-core/tree/main/packages/js/examples/react-hedge) is a React page and a contract that hedge a liquidity vault's HYPE on HyperCore testnet.
+
+## Prices of several markets
+
+```ts
+import { market } from 'df-elysium-core';
+
+const markets = await market.loadPerps(client);                    // BTC is perp 3 on testnet, perp 0 on mainnet
+const [btc, hype] = [markets.perp('BTC'), markets.perp('HYPE')];
+
+const view = await market.prices(client, [market.mark(btc), market.mark(hype)]);
+const limits = { maxAgeMs: 2_000 };
+const [a, b] = market.strict(view, limits);                        // throws when one is missing, old or from another block
+
+market.price(btc, a.price);                                        // '48148'
+market.crossRate({ market: btc, quote: a }, { market: hype, quote: b }, limits, view.now); // a reference, not an offer
+```
+
+**Prices of one `eth_call` are not always from one HyperCore block**, multicall included: near the head the node answers with live data. On testnet, 11 of 38 calls had a price that was not of the block the call reported (2026-12-29).
+
+- `market.prices` reads at one block, 16 prices a request and one request more to find the block. With `'live'` it reads 128 a request, and `view.guarantees.sameSource` is `false`. With `{ at: view.newest }` it saves the extra request.
+- In a transaction, a contract's reads are all from the block's pin. Its access list: `market.accessList(feeds)`.
+- A price's age is counted from its HyperCore block, never from when the answer arrived. `limits` can also hold `maxBlocks`, `skewBlocks`, `skewMs` and `allowLive`.
+- A market that does not exist fails alone, in `view.failures`. `gather` does the same for any reads; through a multicall, three such reads make the whole call run out of gas.
+- `market.reconcile` compares Hyperliquid's `bbo` messages with `el1read.bboRange` at the same block. Mark prices on the websocket carry no block or time, so they cannot be matched.
+
+[`examples/prices.mjs`](https://github.com/dennisfurrer/df-elysium-core/blob/main/packages/js/examples/prices.mjs) does all of it on testnet.
 
 ## Numbers and names
 
@@ -91,7 +117,7 @@ The tests hold every call against answers recorded on Elysium testnet and agains
 
 ## Release
 
-The first version goes out by hand, from `packages/js`, because npm only trusts a workflow for a package that exists: `pnpm publish --tag beta`. Then name this repository and `js.yml` as the trusted publisher in the package's settings on npmjs.com. From there on, set the version, commit, and push the tag: `git tag js-v1.6.0-beta.1`.
+The first version goes out by hand, from `packages/js`, because npm only trusts a workflow for a package that exists: `pnpm publish --tag beta`. Then name this repository and `js.yml` as the trusted publisher in the package's settings on npmjs.com. From there on, set the version, commit, and push the tag: `git tag js-v1.7.0-beta.1`.
 
 ## License
 

@@ -1,6 +1,19 @@
 # Changelog
 
-The version is that of the crate it is built from. A release of this package alone adds a number: `1.6.0-beta.1`.
+The version is that of the crate it is built from. A release of this package alone adds a number: `1.7.0-beta.1`.
+
+## 1.7.0-beta
+
+From df-elysium-core 1.7.0-beta.
+
+- `market`, new, with the rules of the crate's `market`:
+  - `prices` reads many mark, oracle, spot and best bid and ask prices in few requests, at one HyperCore block unless told otherwise. `strict` and `bestEffort` check age, blocks behind and how far apart they are.
+  - `loadPerps`, `loadSpot` and `Markets`: markets by name. `price`, `rawPrice`, `size`, `rawSize` and `orderPrice` convert exactly or round as asked.
+  - `crossRate` and `impliedBook`: BTC/HYPE and the like.
+  - `accessList` for feeds, `Cache`, and `reconcile` and `missed` for streams.
+- `gather`: many reads in one `eth_call`, each with a limit on its gas, so that unknown markets do not make the others fail.
+- `el1write.dispatchedFills` and `fillAnswer`: fill reports with their digest, for `el1write.signer`.
+- `examples/prices.mjs`.
 
 ## 1.6.0-beta
 
